@@ -25,6 +25,9 @@ export const timeOfDay = (when: string | number) =>
 export const dateAndTime = (when: string) =>
   new Date(when).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 
+/** The longest list that a student search shows. */
+export const MOST_FOUND = 12
+
 export type FoundStudent = AsText<Awaited<ReturnType<typeof searchStudents>>[number]>
 
 export type InsightsView = AsText<Awaited<ReturnType<typeof insights>>>

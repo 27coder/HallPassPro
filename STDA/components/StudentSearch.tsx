@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { STUDENT_CODE } from '@/lib/app-config'
 import { api } from '@/lib/client'
-import type { FoundStudent } from '@/lib/view'
+import { MOST_FOUND, type FoundStudent } from '@/lib/view'
 import { ErrorNote } from './ui'
 
 /** Finds any student in the school. `children` draws what can be done with each one. */
@@ -50,7 +50,7 @@ export default function StudentSearch(props: {
             <p className="text-sm text-gray-500 px-1">No student found.</p>
           )}
           <ul className="divide-y border border-gray-200 rounded-lg overflow-hidden empty:hidden" aria-label="Students found">
-            {result.students.map((student) => (
+            {result.students.slice(0, MOST_FOUND).map((student) => (
               <li key={student.id} className="flex flex-wrap justify-between items-center gap-2 px-3 py-2 bg-white">
                 <div className="min-w-0">
                   <p className="font-semibold text-sm text-gray-800">{student.name}</p>
@@ -60,6 +60,9 @@ export default function StudentSearch(props: {
               </li>
             ))}
           </ul>
+          {result.students.length > MOST_FOUND && (
+            <p className="text-sm text-gray-600 px-1">More students match. Type more of the name.</p>
+          )}
         </>
       )}
     </div>

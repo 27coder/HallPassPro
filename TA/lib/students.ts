@@ -28,9 +28,9 @@ const toStudent = ({ studentNumber, isOnHold, holdReason, holdUntil, ...student 
 }
 export type Student = ReturnType<typeof toStudent>
 
-/** The code in the one way it is stored, or what is wrong with it. */
+/** The code in the one way it is stored, or what is wrong with it. Capitals, so that s-1 and S-1 are one student. */
 export function cleanCode(value: string): { code: string; problem?: undefined } | { code?: undefined; problem: string } {
-  const code = cleanText(value, 30)
+  const code = cleanText(value, 30).toUpperCase()
   return code ? { code } : { problem: 'Student ID is required' }
 }
 export const CODE_USED = 'Another student already has that Student ID.'
@@ -85,6 +85,15 @@ export async function insertStudents(db: Db, students: NewStudent[]) {
 
 export async function saveStudent(db: Db, id: string, details: StudentDetails) {
   await db.student.update({ where: { id }, data: toData(details) })
+}
+
+/** Many at once, for an import. One query, because 2000 separate ones take too long. */
+export async function saveStudents(db: Db, students: { id: string; details: StudentDetails }[]) {
+  const rows = JSON.stringify(students.map(({ id, details }) => ({ id, ...details })))
+  await db.$executeRaw`
+    UPDATE "Student" s SET "name" = r."name", "grade" = r."grade", "teacherId" = r."teacherId"
+    FROM jsonb_to_recordset(${rows}::jsonb) AS r("id" text, "name" text, "grade" text, "teacherId" text)
+    WHERE s."id" = r."id"`
 }
 
 export async function setStudentActive(db: Db, id: string, active: boolean) {

@@ -74,7 +74,10 @@ export default function ImportStudents({ onClose, refresh }: { onClose: () => vo
               type="file"
               accept=".csv,text/csv"
               aria-label="CSV file"
+              // Forget the last file, or choosing the same one again after a correction does nothing.
+              onClick={(e) => (e.currentTarget.value = '')}
               onChange={(e) => check(e.target.files?.[0])}
+              disabled={busy}
               className="block w-full text-sm"
             />
           </>

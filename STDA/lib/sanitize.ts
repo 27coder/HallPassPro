@@ -1,8 +1,10 @@
+/** Tidies up text that somebody typed. The screens show it as text, so <, > and ' are fine. */
 export function cleanText(input: unknown, maxLength = 300): string {
   if (typeof input !== 'string') return ''
-  return input.trim().replace(/\s+/g, ' ').slice(0, maxLength)
+  return input.replace(/\0/g, '').trim().replace(/\s+/g, ' ').slice(0, maxLength)
 }
 
+/** For rooms and destinations: only letters, numbers, spaces and - . / */
 export function cleanRoom(input: unknown, maxLength = 30): string {
   if (typeof input !== 'string') return ''
   return input
@@ -12,10 +14,7 @@ export function cleanRoom(input: unknown, maxLength = 30): string {
     .slice(0, maxLength)
 }
 
-export function isActiveHold(user: { isOnHold: boolean; holdUntil: Date | null }): boolean {
-  if (!user.isOnHold) return false
-  if (user.holdUntil && new Date(user.holdUntil).getTime() <= Date.now()) {
-    return false
-  }
-  return true
+/** A hold ends by itself when its end has passed. */
+export function isActiveHold(student: { isOnHold: boolean; holdUntil: Date | null }): boolean {
+  return student.isOnHold && (!student.holdUntil || student.holdUntil.getTime() > Date.now())
 }

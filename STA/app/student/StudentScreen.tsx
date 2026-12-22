@@ -1,352 +1,178 @@
 'use client'
 
-import { signOut } from 'next-auth/react'
-import { useState, useEffect, useCallback } from 'react'
-
-interface Pass {
-  id: string
-  fromRoom: string
-  to: string
-  notes?: string | null
-  status: string
-  createdAt: string
-  approvedAt?: string | null
-  deniedAt?: string | null
-  returnedAt?: string | null
-  overrideReason?: string | null
-  teacher?: { name: string } | null
-}
-
-interface Profile {
-  name: string
-  grade?: string | null
-  activeHold: boolean
-  holdReason?: string | null
-  holdUntil?: string | null
-  teacher?: { name: string; room?: string | null } | null
-}
-
-const DESTINATIONS = ['Restroom', 'Nurse', 'Library', 'Water Fountain', 'Counselor', 'Main Office']
-
-function formatElapsed(startIso?: string | null, endIso?: string | null, now = Date.now()) {
-  if (!startIso) return '0:00'
-  const diff = Math.max(0, Math.floor(((endIso ? new Date(endIso).getTime() : now) - new Date(startIso).getTime()) / 1000))
-  return `${Math.floor(diff / 60)}:${(diff % 60).toString().padStart(2, '0')}`
-}
+import { useState } from 'react'
+import { HoldBanner, MyHistory, useWhere, type Me } from '@/components/student'
+import { ErrorNote, Field, LiveStatus, PageHeader, StatusBadge, SuccessNote, TextField } from '@/components/ui'
+import { useChange, useLive, useNow } from '@/lib/client'
+import { OPEN_STATUSES } from '@/lib/pass-rules'
+import { elapsed, type PassView } from '@/lib/view'
 
 export default function StudentScreen({ userName }: { userName: string }) {
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [passes, setPasses] = useState<Pass[]>([])
-  const [fromRoom, setFromRoom] = useState('')
+  const live = useLive<PassView[]>('/api/passes')
+  const { data: me } = useLive<Me>('/api/me', 15_000)
+  const places = useLive<{ id: string; name: string }[]>('/api/destinations', 300_000)
+  const where = useWhere(me)
   const [to, setTo] = useState('')
   const [notes, setNotes] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [now, setNow] = useState(() => Date.now())
+  const requesting = useChange()
+  const returning = useChange()
 
-  const fetchData = useCallback(async () => {
-    const [meRes, passRes] = await Promise.all([
-      fetch('/api/me', { cache: 'no-store' }),
-      fetch('/api/passes', { cache: 'no-store' }),
-    ])
-    if (meRes.ok) {
-      const meData: Profile = await meRes.json()
-      setProfile(meData)
-      if (meData.teacher?.room && !fromRoom) {
-        setFromRoom((prev) => prev || meData.teacher?.room || '')
-      }
-    }
-    if (passRes.ok) {
-      const data = await passRes.json()
-      if (Array.isArray(data)) setPasses(data)
-    }
-  }, [fromRoom])
+  const passes = live.data ?? []
+  const open = passes.find((pass) => (OPEN_STATUSES as string[]).includes(pass.status))
+  const onHold = me?.onHold === true
+  const blocked = onHold || open !== undefined
 
-  useEffect(() => {
-    fetchData()
-    const poll = setInterval(fetchData, 5000)
-    const tick = setInterval(() => setNow(Date.now()), 1000)
-    return () => {
-      clearInterval(poll)
-      clearInterval(tick)
-    }
-  }, [fetchData])
-
-  const activePass = passes.find((p) => p.status === 'pending' || p.status === 'approved' || p.status === 'recalled')
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setSuccess('')
-    setLoading(true)
-    try {
-      const res = await fetch('/api/passes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fromRoom, to, notes }),
-      })
-      const data = await res.json()
-      if (res.ok) {
-        setTo('')
-        setNotes('')
-        setSuccess('Pass request sent to your teacher!')
-        fetchData()
-      } else {
-        setError(data.error || 'Failed to create pass request')
-      }
-    } catch {
-      setError('Network error. Please try again.')
-    } finally {
-      setLoading(false)
-    }
+    const { teacherId, fromRoom } = where
+    if (!(await requesting.change('/api/passes', 'POST', { teacherId, fromRoom, to, notes }))) return
+    setTo('')
+    setNotes('')
+    setSuccess('Pass request sent to your teacher!')
+    void live.refresh()
   }
 
-  const handleReturn = async (id: string) => {
-    setLoading(true)
-    const res = await fetch(`/api/passes/${id}/return`, { method: 'PUT' })
-    setLoading(false)
-    if (res.ok) fetchData()
+  const comeBack = async (passId: string) => {
+    if (!(await returning.change(`/api/passes/${passId}/return`, 'PUT'))) return
+    setSuccess('')
+    void live.refresh()
   }
-
-  const getStatusBadge = (passStatus: string) => {
-    switch (passStatus) {
-      case 'pending':
-        return <span className="badge badge-pending">Pending Approval</span>
-      case 'approved':
-        return <span className="badge badge-approved">Active</span>
-      case 'denied':
-        return <span className="badge badge-denied">Denied</span>
-      case 'returned':
-        return <span className="badge badge-returned">Returned</span>
-      case 'recalled':
-        return <span className="badge badge-recalled">Recalled — Return Now</span>
-      default:
-        return <span className="badge bg-gray-100 text-gray-700">{passStatus}</span>
-    }
-  }
-
-  const handleLogout = async () => {
-    await signOut({ redirect: false })
-    // A full page load, so nothing from this session stays in memory.
-    window.location.assign('/login')
-  }
-
-  const isOnHold = profile?.activeHold === true
 
   return (
-    <div className="min-h-screen p-6">
+    <div className="min-h-screen p-4 sm:p-6">
       <div className="max-w-4xl mx-auto">
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-              HallPass Pro · STA Student
-            </span>
-            <h1 className="text-3xl font-bold text-gray-800">Student Dashboard</h1>
-            <p className="text-gray-600 text-sm mt-0.5">
-              {profile?.name || userName}
-              {profile?.grade ? ` · ${profile.grade} Grade` : ''}
-              {profile?.teacher ? ` · Teacher: ${profile.teacher.name}` : ''}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
-              Change Password
-            </a>
-            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold transition">
-              Logout
-            </button>
-          </div>
-        </div>
+        <PageHeader label="STA Student" title="Student Dashboard">
+          {me?.name ?? userName}
+          {me?.grade && ` · ${me.grade} Grade`}
+          {me?.teacher && ` · Teacher: ${me.teacher}`}
+        </PageHeader>
+        <LiveStatus live={live} />
+        <HoldBanner me={me} />
+        {open && <OpenPass pass={open} busy={returning.busy} error={returning.error} comeBack={() => comeBack(open.id)} />}
 
-        {isOnHold && (
-          <div className="mb-6 bg-red-600 text-white rounded-xl p-5 shadow-md">
-            <div className="flex items-start gap-3">
-              <div className="text-2xl">!</div>
-              <div>
-                <h2 className="text-lg font-bold">Hall Pass Hold Active</h2>
-                <p className="text-red-100 text-sm mt-1">
-                  You cannot request new hall passes right now.
-                  {profile?.holdReason ? ` Reason: ${profile.holdReason}` : ''}
-                </p>
-                {profile?.holdUntil && (
-                  <p className="text-red-100 text-xs mt-1">
-                    Scheduled lift: {new Date(profile.holdUntil).toLocaleString()}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activePass && (
-          <div
-            className={`mb-6 rounded-xl p-6 shadow-md border-2 ${
-              activePass.status === 'recalled'
-                ? 'bg-orange-50 border-orange-400'
-                : activePass.status === 'approved'
-                ? 'bg-green-50 border-green-400'
-                : 'bg-yellow-50 border-yellow-300'
-            }`}
-          >
-            <div className="flex flex-wrap justify-between items-center gap-4">
-              <div>
-                <div className="mb-2">{getStatusBadge(activePass.status)}</div>
-                <h2 className="text-2xl font-bold text-gray-800">
-                  Room {activePass.fromRoom} → {activePass.to}
-                </h2>
-                {activePass.notes && <p className="text-gray-600 text-sm mt-1">{activePass.notes}</p>}
-                {activePass.overrideReason && (
-                  <p className="text-xs text-indigo-700 font-medium mt-2">
-                    Admin note: {activePass.overrideReason}
-                  </p>
-                )}
-              </div>
-              <div className="text-right">
-                {activePass.status === 'approved' || activePass.status === 'recalled' ? (
-                  <>
-                    <p className="text-xs uppercase font-semibold text-gray-500">Time Out</p>
-                    <p className="text-4xl font-mono font-bold text-gray-800">
-                      {formatElapsed(activePass.approvedAt, null, now)}
-                    </p>
-                    {activePass.status === 'recalled' ? (
-                      <p className="mt-3 text-sm font-semibold text-orange-800">
-                        Go back to class. Your teacher will confirm your return.
-                      </p>
-                    ) : (
-                      <button
-                        onClick={() => handleReturn(activePass.id)}
-                        disabled={loading}
-                        className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
-                      >
-                        I&apos;m Back in Class
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-sm font-medium text-yellow-800">Waiting for teacher approval...</p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="card mb-8">
+        <div className="card mb-8 p-4 sm:p-6">
           <h2 className="text-xl font-bold text-gray-800 mb-4">Request a Hall Pass</h2>
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm mb-4">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm mb-4">
-              {success}
-            </div>
-          )}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="label-text">From Room</label>
-                <input
-                  type="text"
-                  placeholder="e.g., 101"
-                  value={fromRoom}
-                  onChange={(e) => setFromRoom(e.target.value)}
-                  className="input-field"
-                  disabled={isOnHold || Boolean(activePass)}
-                  required
-                />
-              </div>
-              <div>
-                <label className="label-text">Destination</label>
-                <input
-                  type="text"
-                  placeholder="e.g., Library, Nurse"
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  className="input-field"
-                  disabled={isOnHold || Boolean(activePass)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {DESTINATIONS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  disabled={isOnHold || Boolean(activePass)}
-                  onClick={() => setTo(d)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
-                    to === d
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-indigo-50'
-                  } disabled:opacity-40`}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-
+          <form onSubmit={submit} className="space-y-4">
+            <ErrorNote>{requesting.error}</ErrorNote>
+            <SuccessNote>{success}</SuccessNote>
+            {where.fields(blocked)}
             <div>
-              <label className="label-text">Reason / Notes (optional)</label>
-              <textarea
-                placeholder="Why do you need to leave class?"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="input-field resize-none"
-                rows={2}
-                disabled={isOnHold || Boolean(activePass)}
+              <TextField
+                label="Destination"
+                value={to}
+                onChange={setTo}
+                placeholder="Choose below, or type"
+                maxLength={40}
+                disabled={blocked}
+                required
               />
+              <div className="flex flex-wrap gap-2 mt-2">
+                {places.data?.map(({ id, name }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={blocked}
+                    onClick={() => setTo(name)}
+                    className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition ${
+                      to === name
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-indigo-50'
+                    } disabled:opacity-40`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             </div>
-
-            <button
-              type="submit"
-              disabled={loading || isOnHold || Boolean(activePass)}
-              className="btn-primary w-full"
-            >
-              {isOnHold
+            <Field label="Reason / Notes (optional)">
+              {(id) => (
+                <textarea
+                  id={id}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Keep it short, with no medical details"
+                  className="input-field resize-none"
+                  rows={2}
+                  maxLength={300}
+                  disabled={blocked}
+                />
+              )}
+            </Field>
+            <button type="submit" disabled={requesting.busy || blocked} className="btn-primary w-full">
+              {onHold
                 ? 'Blocked — Admin Hold Active'
-                : activePass
-                ? 'Finish Your Current Pass First'
-                : loading
-                ? 'Submitting...'
-                : 'Request Pass'}
+                : open
+                  ? 'Finish Your Current Pass First'
+                  : requesting.busy
+                    ? 'Submitting...'
+                    : 'Request Pass'}
             </button>
           </form>
         </div>
 
-        <div className="card">
-          <h2 className="text-xl font-bold text-gray-800 mb-4">My Pass History</h2>
-          {passes.length === 0 ? (
-            <p className="text-gray-500 text-center py-8">No hall passes yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {passes.map((pass) => (
-                <div key={pass.id} className="border border-gray-200 rounded-lg p-4 flex flex-wrap justify-between items-center gap-3">
-                  <div>
-                    <p className="font-semibold text-gray-800">
-                      Room {pass.fromRoom} → {pass.to}
-                    </p>
-                    {pass.notes && <p className="text-sm text-gray-600">{pass.notes}</p>}
-                    <p className="text-xs text-gray-500 mt-1">
-                      {new Date(pass.createdAt).toLocaleString()}
-                      {pass.approvedAt && pass.returnedAt
-                        ? ` · Duration: ${formatElapsed(pass.approvedAt, pass.returnedAt)}`
-                        : ''}
-                    </p>
-                    {pass.overrideReason && (
-                      <p className="text-xs text-indigo-600 mt-1">Admin override: {pass.overrideReason}</p>
-                    )}
-                  </div>
-                  {getStatusBadge(pass.status)}
-                </div>
-              ))}
-            </div>
+        <MyHistory passes={passes} />
+      </div>
+    </div>
+  )
+}
+
+const COLORS: Record<string, string> = {
+  pending: 'bg-yellow-50 border-yellow-300',
+  approved: 'bg-green-50 border-green-400',
+  recalled: 'bg-orange-50 border-orange-400',
+}
+const WORDS: Record<string, string> = {
+  pending: 'Pending Approval',
+  approved: 'Active',
+  recalled: 'Recalled — Return Now',
+}
+
+type OpenPassProps = { pass: PassView; busy: boolean; error: string; comeBack: () => void }
+
+function OpenPass({ pass, busy, error, comeBack }: OpenPassProps) {
+  const now = useNow()
+  return (
+    <div className={`mb-6 rounded-xl p-6 shadow-md border-2 ${COLORS[pass.status]}`}>
+      <div className="flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <div className="mb-2">
+            <StatusBadge status={pass.status}>{WORDS[pass.status]}</StatusBadge>
+          </div>
+          <h2 className="text-2xl font-bold text-gray-800">
+            Room {pass.fromRoom} → {pass.to}
+          </h2>
+          {pass.notes && <p className="text-gray-600 text-sm mt-1">{pass.notes}</p>}
+          {pass.overrideReason && (
+            <p className="text-xs text-indigo-700 font-medium mt-2">Admin note: {pass.overrideReason}</p>
           )}
         </div>
+        {pass.status === 'pending' ? (
+          <p className="text-sm font-medium text-yellow-800">
+            Waiting for {pass.teacher?.name ?? 'a teacher'} to approve...
+          </p>
+        ) : (
+          <div className="text-right">
+            <p className="text-xs uppercase font-semibold text-gray-500">Time Out</p>
+            <p className="text-4xl font-mono font-bold text-gray-800">{elapsed(pass.startedAt, now)}</p>
+            {pass.status === 'recalled' ? (
+              <p className="mt-3 text-sm font-semibold text-orange-800">
+                Go back to class. Your teacher will confirm your return.
+              </p>
+            ) : (
+              <button
+                onClick={comeBack}
+                disabled={busy}
+                className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+              >
+                I&apos;m Back in Class
+              </button>
+            )}
+          </div>
+        )}
       </div>
+      <ErrorNote>{error}</ErrorNote>
     </div>
   )
 }

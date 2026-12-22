@@ -1,351 +1,223 @@
 'use client'
 
-import { signOut } from 'next-auth/react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
+import PassHistory from '@/components/PassHistory'
+import StudentSearch from '@/components/StudentSearch'
+import { ErrorNote, LiveStatus, PageHeader, SuccessNote, TextField } from '@/components/ui'
+import { useChange, useLive, useNow } from '@/lib/client'
+import { overdue } from '@/lib/pass-rules'
+import { elapsed, type FoundStudent, type PassView } from '@/lib/view'
 
-interface Student {
-  id: string
-  name: string
-  studentNumber: string
-  grade?: string | null
-  activeHold: boolean
-  holdReason?: string | null
-  teacher?: { room?: string | null } | null
-  passes: Array<{ id: string; to: string; status: string }>
-}
+export default function TeacherScreen({ userName, ownRoom }: { userName: string; ownRoom: string }) {
+  const live = useLive<PassView[]>('/api/passes')
+  const roster = useLive<FoundStudent[]>('/api/students', 10_000)
+  const places = useLive<{ id: string; name: string }[]>('/api/destinations', 300_000)
+  const now = useNow()
 
-interface Pass {
-  id: string
-  student: { name: string; studentNumber: string }
-  fromRoom: string
-  to: string
-  notes?: string | null
-  maxDurationMin: number
-  status: string
-  issuedAt: string
-  returnedAt?: string | null
-  overrideReason?: string | null
-}
-
-const DESTINATIONS = ['Restroom', 'Nurse', 'Library', 'Water Fountain', 'Counselor', 'Main Office']
-
-function formatElapsed(startIso: string, now = Date.now()) {
-  const sec = Math.max(0, Math.floor((now - new Date(startIso).getTime()) / 1000))
-  return `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`
-}
-
-export default function TeacherScreen({ userName }: { userName: string }) {
-  const [students, setStudents] = useState<Student[]>([])
-  const [passes, setPasses] = useState<Pass[]>([])
-  const [studentId, setStudentId] = useState('')
-  const [fromRoom, setFromRoom] = useState('')
+  const [student, setStudent] = useState<FoundStudent | null>(null)
+  const [fromRoom, setFromRoom] = useState(ownRoom)
   const [to, setTo] = useState('')
   const [notes, setNotes] = useState('')
-  const [maxDurationMin, setMaxDurationMin] = useState(10)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [limit, setLimit] = useState('10')
   const [success, setSuccess] = useState('')
-  const [now, setNow] = useState(() => Date.now())
+  const [version, setVersion] = useState(0)
+  const issuing = useChange()
+  const returning = useChange()
 
-  const fetchAll = useCallback(async () => {
-    const [sRes, pRes] = await Promise.all([
-      fetch('/api/students', { cache: 'no-store' }),
-      fetch('/api/passes', { cache: 'no-store' }),
-    ])
-    if (sRes.ok) {
-      const data: Student[] = await sRes.json()
-      setStudents(data)
-      if (!fromRoom && data[0]?.teacher?.room) {
-        setFromRoom(data[0].teacher.room)
-      }
-    }
-    if (pRes.ok) {
-      const data = await pRes.json()
-      if (Array.isArray(data)) setPasses(data)
-    }
-  }, [fromRoom])
+  const refresh = () => {
+    setVersion((old) => old + 1)
+    void live.refresh()
+    void roster.refresh()
+  }
 
-  useEffect(() => {
-    fetchAll()
-    const poll = setInterval(fetchAll, 5000)
-    const tick = setInterval(() => setNow(Date.now()), 1000)
-    return () => {
-      clearInterval(poll)
-      clearInterval(tick)
-    }
-  }, [fetchAll])
-
-  const handleIssue = async (e: React.FormEvent) => {
+  const issue = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
+    if (!student) return
     setSuccess('')
-    setLoading(true)
-    try {
-      const res = await fetch('/api/passes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId, fromRoom, to, notes, maxDurationMin }),
-      })
-      const data = await res.json()
-      if (res.ok) {
-        setStudentId('')
-        setTo('')
-        setNotes('')
-        setSuccess('Hall pass issued and timer started!')
-        fetchAll()
-      } else {
-        setError(data.error || 'Could not issue pass')
-      }
-    } catch {
-      setError('Network error. Please try again.')
-    } finally {
-      setLoading(false)
-    }
+    const pass = { studentId: student.id, fromRoom, to, notes, maxDurationMin: Number(limit) }
+    if (!(await issuing.change('/api/passes', 'POST', pass))) return
+    setSuccess(`${student.name} has a pass to ${to}. The timer is running.`)
+    setStudent(null)
+    setTo('')
+    setNotes('')
+    refresh()
   }
 
-  const handleReturn = async (id: string) => {
-    setLoading(true)
-    const res = await fetch(`/api/passes/${id}/return`, { method: 'PUT' })
-    setLoading(false)
-    if (res.ok) fetchAll()
+  const confirmReturn = async (passId: string) => {
+    if (await returning.change(`/api/passes/${passId}/return`, 'PUT')) refresh()
   }
 
-  const handleLogout = async () => {
-    await signOut({ redirect: false })
-    // A full page load, so nothing from this session stays in memory.
-    window.location.assign('/login')
+  const choose = (chosen: FoundStudent) => {
+    setStudent(chosen)
+    setSuccess('')
+    issuing.setError('')
   }
 
-  const activePasses = passes.filter((p) => p.status === 'active' || p.status === 'recalled')
-  const recentPasses = passes.filter((p) => p.status === 'returned' || p.status === 'revoked').slice(0, 8)
-  const selectedStudent = students.find((s) => s.id === studentId)
+  // The same for a student in the search and in the roster.
+  const studentButton = (found: FoundStudent, close?: () => void) =>
+    found.pass ? (
+      <span className="flex items-center gap-2">
+        <span className="badge badge-active">Out</span>
+        <button
+          type="button"
+          onClick={() => confirmReturn(found.pass!.id)}
+          disabled={returning.busy}
+          className="text-xs font-semibold text-emerald-700 hover:underline py-1"
+        >
+          Confirm Return
+        </button>
+      </span>
+    ) : found.onHold ? (
+      <span className="badge badge-hold">HOLD</span>
+    ) : (
+      <button
+        type="button"
+        onClick={() => {
+          choose(found)
+          close?.()
+        }}
+        className="text-sm font-semibold text-emerald-700 hover:underline px-2 py-1"
+      >
+        Select
+      </button>
+    )
+
+  const passes = live.data ?? []
+  const active = passes.filter((pass) => pass.status === 'active' || pass.status === 'recalled')
+  const finished = passes.filter((pass) => pass.status === 'returned' || pass.status === 'revoked')
 
   return (
-    <div className="min-h-screen p-6">
+    <div className="min-h-screen p-4 sm:p-6">
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-              HallPass Pro · TA Teacher
-            </span>
-            <h1 className="text-3xl font-bold text-gray-800">Issue & Track Hall Passes</h1>
-            <p className="text-gray-600 text-sm mt-0.5">Welcome, {userName} · Direct issue mode (no student requests)</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
-              Change Password
-            </a>
-            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold transition">
-              Logout
-            </button>
-          </div>
-        </div>
+        <PageHeader label="TA Teacher" title="Issue & Track Hall Passes">
+          Welcome, {userName} · Direct issue mode (no student requests)
+        </PageHeader>
+        <LiveStatus live={live} />
 
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 mb-6">
-          {/* Issue Pass Form */}
-          <div className="card lg:col-span-3">
+          <div className="card lg:col-span-3 p-4 sm:p-6">
             <h2 className="text-xl font-bold text-gray-800 mb-4">Create Pass for Student</h2>
-            {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm mb-4">
-                {error}
-              </div>
-            )}
-            {success && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm mb-4">
-                {success}
-              </div>
-            )}
-            <form onSubmit={handleIssue} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="label-text">Student</label>
-                  <select
-                    value={studentId}
-                    onChange={(e) => setStudentId(e.target.value)}
-                    className="input-field"
-                    required
-                  >
-                    <option value="">Select a student...</option>
-                    {students.map((s) => (
-                      <option
-                        key={s.id}
-                        value={s.id}
-                        disabled={s.activeHold || s.passes.length > 0}
-                      >
-                        {s.name} ({s.studentNumber})
-                        {s.activeHold ? ' — ON HOLD' : s.passes.length > 0 ? ' — ALREADY OUT' : ''}
-                      </option>
-                    ))}
-                  </select>
+            <form onSubmit={issue} className="space-y-4">
+              <SuccessNote>{success}</SuccessNote>
+              {student ? (
+                <div className="flex justify-between items-center gap-3 bg-emerald-50 border border-emerald-300 rounded-lg px-4 py-3">
+                  <p>
+                    <strong>{student.name}</strong> <span className="text-sm text-gray-600">{student.code}</span>
+                  </p>
+                  <button type="button" onClick={() => setStudent(null)} className="text-sm font-semibold text-emerald-800 hover:underline">
+                    Change
+                  </button>
                 </div>
+              ) : (
                 <div>
-                  <label className="label-text">From Room</label>
-                  <input
-                    type="text"
-                    value={fromRoom}
-                    onChange={(e) => setFromRoom(e.target.value)}
-                    placeholder="e.g., 101"
-                    className="input-field"
-                    required
-                  />
+                  <p className="label-text">Student (anyone in the school)</p>
+                  <StudentSearch version={version}>{studentButton}</StudentSearch>
                 </div>
-              </div>
-
-              {selectedStudent?.activeHold && (
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">
-                  Hold active: {selectedStudent.holdReason || 'Contact admin to lift or override.'}
-                </p>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="label-text">Destination</label>
-                  <input
-                    type="text"
-                    value={to}
-                    onChange={(e) => setTo(e.target.value)}
-                    placeholder="e.g., Nurse, Library"
-                    className="input-field"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Time Limit (min)</label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={60}
-                    value={maxDurationMin}
-                    onChange={(e) => setMaxDurationMin(Number(e.target.value))}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {DESTINATIONS.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setTo(d)}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
-                      to === d
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-emerald-50'
-                    }`}
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
-
               <div>
-                <label className="label-text">Notes (optional)</label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional teacher note..."
-                  className="input-field"
-                />
+                <TextField label="Destination" value={to} onChange={setTo} placeholder="Choose below, or type" maxLength={40} required />
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {places.data?.map(({ id, name }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setTo(name)}
+                      className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition ${
+                        to === name
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <button type="submit" disabled={loading || !studentId} className="btn-primary w-full">
-                {loading ? 'Issuing Pass...' : 'Issue Active Pass Now'}
+              <div className="grid grid-cols-2 gap-4">
+                <TextField label="From Room" value={fromRoom} onChange={setFromRoom} placeholder="e.g., 101" maxLength={30} required />
+                <TextField label="Time Limit (min)" type="number" min={2} max={60} value={limit} onChange={setLimit} required />
+              </div>
+              <TextField label="Notes (optional)" value={notes} onChange={setNotes} placeholder="Short, with no medical details" maxLength={300} />
+
+              <ErrorNote>{issuing.error}</ErrorNote>
+              <button type="submit" disabled={issuing.busy || !student || !to} className="btn-primary w-full">
+                {issuing.busy ? 'Issuing Pass...' : student ? 'Issue Active Pass Now' : 'Choose a student first'}
               </button>
             </form>
           </div>
 
-          {/* Roster Panel */}
-          <div className="card lg:col-span-2">
-            <h2 className="text-xl font-bold text-gray-800 mb-4">My Roster ({students.length})</h2>
+          <div className="card lg:col-span-2 p-4 sm:p-6">
+            <h2 className="text-xl font-bold text-gray-800 mb-4">My Roster {roster.data && `(${roster.data.length})`}</h2>
+            {roster.problem && <ErrorNote>{roster.problem}</ErrorNote>}
             <div className="space-y-2.5 max-h-96 overflow-y-auto">
-              {students.map((s) => {
-                const isOut = s.passes.length > 0
-                return (
-                  <div
-                    key={s.id}
-                    className={`p-3 rounded-lg border flex justify-between items-center gap-2 ${
-                      s.activeHold
-                        ? 'bg-red-50 border-red-200'
-                        : isOut
+              {roster.data?.map((found) => (
+                <div
+                  key={found.id}
+                  className={`p-3 rounded-lg border flex flex-wrap justify-between items-center gap-2 ${
+                    found.onHold
+                      ? 'bg-red-50 border-red-200'
+                      : found.pass
                         ? 'bg-emerald-50 border-emerald-200'
                         : 'bg-gray-50 border-gray-200'
-                    }`}
-                  >
-                    <div>
-                      <p className="font-semibold text-sm text-gray-800">{s.name}</p>
-                      <p className="text-xs text-gray-500">
-                        {s.studentNumber} {s.grade ? `· ${s.grade}` : ''}
-                      </p>
-                    </div>
-                    {s.activeHold ? (
-                      <span className="badge badge-hold">HOLD</span>
-                    ) : isOut ? (
-                      <span className="badge badge-active">Out: {s.passes[0].to}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setStudentId(s.id)}
-                        className="text-xs font-semibold text-emerald-700 hover:underline"
-                      >
-                        Select
-                      </button>
-                    )}
+                  }`}
+                >
+                  <div>
+                    <p className="font-semibold text-sm text-gray-800">{found.name}</p>
+                    <p className="text-xs text-gray-500">{found.code}</p>
+                    {found.holdReason && <p className="text-xs text-red-700">{found.holdReason}</p>}
                   </div>
-                )
-              })}
+                  {studentButton(found)}
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Active Passes */}
-        <div className="card mb-6">
-          <h2 className="text-xl font-bold text-gray-800 mb-4">Active Passes ({activePasses.length})</h2>
-          {activePasses.length === 0 ? (
-            <p className="text-gray-500 text-center py-6">All students are currently in class.</p>
+        <div className="card mb-6 p-4 sm:p-6">
+          <h2 className="text-xl font-bold text-gray-800 mb-4">Active Passes ({active.length})</h2>
+          <ErrorNote>{returning.error}</ErrorNote>
+          {active.length === 0 ? (
+            <p className="text-gray-500 text-center py-6">None of your students are out.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {activePasses.map((pass) => {
-                const overdue = (now - new Date(pass.issuedAt).getTime()) / 60000 >= pass.maxDurationMin
+              {active.map((pass) => {
+                const late = overdue(pass, now) !== null
                 return (
                   <div
                     key={pass.id}
                     className={`border-2 rounded-lg p-4 ${
                       pass.status === 'recalled'
                         ? 'border-orange-400 bg-orange-50'
-                        : overdue
-                        ? 'border-red-400 bg-red-50'
-                        : 'border-emerald-200 bg-emerald-50'
+                        : late
+                          ? 'border-red-400 bg-red-50'
+                          : 'border-emerald-200 bg-emerald-50'
                     }`}
                   >
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start gap-2">
                       <div>
                         <p className="font-bold text-gray-800">{pass.student.name}</p>
                         <p className="text-sm text-gray-600">
-                          Rm <strong>{pass.fromRoom}</strong> → <strong>{pass.to}</strong> (limit {pass.maxDurationMin}m)
+                          Rm <strong>{pass.fromRoom}</strong> → <strong>{pass.to}</strong> (limit {pass.limitMin}m)
                         </p>
                         {pass.notes && <p className="text-xs text-gray-600 mt-1">{pass.notes}</p>}
                         {pass.overrideReason && (
                           <p className="text-xs text-orange-700 font-medium mt-1">Admin: {pass.overrideReason}</p>
                         )}
                       </div>
-                      <span className={`font-mono text-xl font-bold ${overdue ? 'text-red-700' : 'text-emerald-800'}`}>
-                        {formatElapsed(pass.issuedAt, now)}
+                      <span className={`font-mono text-xl font-bold ${late ? 'text-red-700' : 'text-emerald-800'}`}>
+                        {elapsed(pass.startedAt, now)}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center mt-3">
+                    <div className="flex justify-between items-center gap-2 mt-3">
                       <span className="text-xs font-semibold text-gray-600">
-                        {pass.status === 'recalled'
-                          ? 'Recalled by Admin'
-                          : overdue
-                          ? `Overdue (>${pass.maxDurationMin}m)`
-                          : 'Out of class'}
+                        {pass.status === 'recalled' ? 'Recalled by Admin' : late ? `Overdue (>${pass.limitMin}m)` : 'Out of class'}
                       </span>
                       <button
-                        onClick={() => handleReturn(pass.id)}
-                        disabled={loading}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg text-sm font-semibold"
+                        onClick={() => confirmReturn(pass.id)}
+                        disabled={returning.busy}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold"
                       >
                         Confirm Return
                       </button>
@@ -357,38 +229,7 @@ export default function TeacherScreen({ userName }: { userName: string }) {
           )}
         </div>
 
-        {/* History */}
-        <div className="card">
-          <h2 className="text-xl font-bold text-gray-800 mb-4">Recent Passes</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b">
-                <tr className="text-left text-gray-600">
-                  <th className="px-4 py-2">Student</th>
-                  <th className="px-4 py-2">Route</th>
-                  <th className="px-4 py-2">Status</th>
-                  <th className="px-4 py-2">Issued</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {recentPasses.map((pass) => (
-                  <tr key={pass.id}>
-                    <td className="px-4 py-2.5 font-medium">{pass.student.name}</td>
-                    <td className="px-4 py-2.5 text-gray-600">
-                      Rm {pass.fromRoom} → {pass.to}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className={`badge ${pass.status === 'returned' ? 'badge-returned' : 'badge-revoked'}`}>
-                        {pass.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-gray-500">{new Date(pass.issuedAt).toLocaleTimeString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <PassHistory passes={finished} />
       </div>
     </div>
   )

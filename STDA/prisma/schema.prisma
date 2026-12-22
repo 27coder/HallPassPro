@@ -31,6 +31,7 @@ model Destination {
   capacity    Int     @default(4)
   maxVisitMin Int     @default(15)
   isOpen      Boolean @default(true)
+  active      Boolean @default(true) // false removes it from every list, but keeps its passes
   staff       User[]
   passes      Pass[]
 }
@@ -119,6 +120,8 @@ model AuditLog {
   targetId  String?
   details   String
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // Failed logins per email. No link to User, so unknown emails count too.

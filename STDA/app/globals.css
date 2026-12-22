@@ -48,6 +48,9 @@
   .badge-recalled {
     @apply bg-orange-100 text-orange-800;
   }
+  .badge-neutral {
+    @apply bg-gray-200 text-gray-700;
+  }
   .badge-hold {
     @apply bg-red-600 text-white;
   }

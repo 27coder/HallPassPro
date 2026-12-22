@@ -1,14 +1,19 @@
 'use client'
 
+import type { PassStatus } from '@prisma/client'
 import { useState } from 'react'
 import OlderPasses from '@/components/OlderPasses'
 import { Dialog, DialogButtons, ErrorNote, Field, StatusBadge } from '@/components/ui'
 import { useChange } from '@/lib/client'
-import { OVERRIDE_LABELS, OVERRIDES, STATUS_BADGES, type ShownStatus } from '@/lib/pass-rules'
+import { OPEN_STATUSES, OVERRIDE_LABELS, OVERRIDES, STATUS_BADGES, type ShownStatus } from '@/lib/pass-rules'
 import { dateAndTime, statusText, timeOfDay, type PassView } from '@/lib/view'
 
 const matches = (pass: PassView, q: string) =>
   [pass.student.name, pass.to, pass.fromRoom, pass.teacher?.name ?? ''].some((words) => words.toLowerCase().includes(q))
+
+/** A pass from an earlier day can't be opened again. */
+const choicesFor = (pass: PassView, isOlder: boolean) =>
+  OVERRIDES[pass.status].filter((status) => !isOlder || !OPEN_STATUSES.includes(status))
 
 export default function Passes({ passes, refresh }: { passes: PassView[]; refresh: () => void }) {
   const [search, setSearch] = useState('')
@@ -50,7 +55,7 @@ export default function Passes({ passes, refresh }: { passes: PassView[]; refres
       </div>
 
       {shown.length > 0 ? (
-        <Table passes={shown} onOverride={(pass) => setSelected({ pass, isOlder: false })} time={timeOfDay} />
+        <Table passes={shown} isOlder={false} onOverride={(pass) => setSelected({ pass, isOlder: false })} time={timeOfDay} />
       ) : (
         <p className="text-gray-500 text-center py-6">No passes today{filter && ' that match'}.</p>
       )}
@@ -59,7 +64,7 @@ export default function Passes({ passes, refresh }: { passes: PassView[]; refres
         {(older) => (
           <>
             <h3 className="text-lg font-bold text-gray-800 mt-8 mb-3">Before Today</h3>
-            <Table passes={older} onOverride={(pass) => setSelected({ pass, isOlder: true })} time={dateAndTime} />
+            <Table passes={older} isOlder onOverride={(pass) => setSelected({ pass, isOlder: true })} time={dateAndTime} />
           </>
         )}
       </OlderPasses>
@@ -67,6 +72,7 @@ export default function Passes({ passes, refresh }: { passes: PassView[]; refres
       {selected && (
         <Override
           pass={selected.pass}
+          choices={choicesFor(selected.pass, selected.isOlder)}
           onClose={() => setSelected(null)}
           onDone={() => {
             // The older list doesn't refresh itself. Start it again to show the change.
@@ -80,9 +86,14 @@ export default function Passes({ passes, refresh }: { passes: PassView[]; refres
   )
 }
 
-type TableProps = { passes: PassView[]; onOverride: (pass: PassView) => void; time: (when: string) => string }
+type TableProps = {
+  passes: PassView[]
+  isOlder: boolean
+  onOverride: (pass: PassView) => void
+  time: (when: string) => string
+}
 
-function Table({ passes, onOverride, time }: TableProps) {
+function Table({ passes, isOlder, onOverride, time }: TableProps) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -115,7 +126,7 @@ function Table({ passes, onOverride, time }: TableProps) {
                 <StatusBadge status={pass.status} />
               </td>
               <td className="px-4 py-3">
-                {OVERRIDES[pass.status].length > 0 && (
+                {choicesFor(pass, isOlder).length > 0 && (
                   <button
                     onClick={() => onOverride(pass)}
                     className="bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
@@ -132,8 +143,9 @@ function Table({ passes, onOverride, time }: TableProps) {
   )
 }
 
-function Override({ pass, onClose, onDone }: { pass: PassView; onClose: () => void; onDone: () => void }) {
-  const choices = OVERRIDES[pass.status]
+type OverrideProps = { pass: PassView; choices: PassStatus[]; onClose: () => void; onDone: () => void }
+
+function Override({ pass, choices, onClose, onDone }: OverrideProps) {
   const [status, setStatus] = useState(choices[0])
   const [reason, setReason] = useState('')
   const { busy, error, change } = useChange()

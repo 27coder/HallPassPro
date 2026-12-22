@@ -6,15 +6,23 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // How the screens talk to the server.
 
 const UNREACHABLE = 'Could not reach the server. Check your connection and try again.'
+const LONGEST_READ = 20_000
 
 /** A full page load, so nothing from this session stays in memory. */
 export function leaveTo(path: '/login' | '/account/password') {
   window.location.href = path
 }
 
+/** signOut() doesn't always say when it failed, so ask whether the login is really gone. */
 export async function logOut() {
-  await signOut({ redirect: false }).catch(() => {})
-  leaveTo('/login')
+  try {
+    await signOut({ redirect: false })
+    const session = await (await fetch('/api/auth/session', { cache: 'no-store' })).json()
+    if (!session?.user) return leaveTo('/login')
+  } catch {
+    // No answer, so the login may still be there.
+  }
+  window.alert('You are still logged in, because the server did not answer. Please try Logout again.')
 }
 
 type Answer<T> = { data: T; error?: undefined } | { data?: undefined; error: string; status: number }
@@ -25,6 +33,8 @@ export async function api<T = { ok: true }>(url: string, method = 'GET', body?: 
     const res = await fetch(url, {
       method,
       cache: 'no-store',
+      // Only for reads: a change may still be saved after we stop waiting.
+      ...(method === 'GET' && { signal: AbortSignal.timeout(LONGEST_READ) }),
       ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
     const data = await res.json().catch(() => null)
@@ -55,10 +65,13 @@ export function useLive<T>(url: string, everyMs = 5000): Live<T> {
     problem: null,
   })
   const newest = useRef(0)
+  const running = useRef(0)
 
   const refresh = useCallback(async () => {
     const mine = ++newest.current
+    running.current++
     const answer = await api<T>(url)
+    running.current--
     // A newer request has started, so this answer may be out of date.
     if (mine !== newest.current) return
     if (answer.error === undefined) {
@@ -74,7 +87,8 @@ export function useLive<T>(url: string, everyMs = 5000): Live<T> {
       if (!document.hidden) void refresh()
     }
     const first = setTimeout(load, 0)
-    const poll = setInterval(load, everyMs)
+    // Let a slow answer arrive first. Asking again would only throw it away.
+    const poll = setInterval(() => running.current === 0 && load(), everyMs)
     document.addEventListener('visibilitychange', load)
     return () => {
       clearTimeout(first)

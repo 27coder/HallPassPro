@@ -91,6 +91,15 @@ export async function saveStudent(db: Db, id: string, details: StudentDetails) {
   await db.user.update({ where: { id }, data: toData(details) })
 }
 
+/** Many at once, for an import. One query, because 2000 separate ones take too long. */
+export async function saveStudents(db: Db, students: { id: string; details: StudentDetails }[]) {
+  const rows = JSON.stringify(students.map(({ id, details }) => ({ id, ...details })))
+  await db.$executeRaw`
+    UPDATE "User" s SET "name" = r."name", "grade" = r."grade", "teacherId" = r."teacherId", "updatedAt" = now() AT TIME ZONE 'UTC'
+    FROM jsonb_to_recordset(${rows}::jsonb) AS r("id" text, "name" text, "grade" text, "teacherId" text)
+    WHERE s."id" = r."id"`
+}
+
 export async function setStudentActive(db: Db, id: string, active: boolean) {
   await db.user.update({ where: { id }, data: { active, tokenVersion: { increment: 1 } } })
 }

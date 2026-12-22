@@ -14,6 +14,7 @@ import {
   insertStudents,
   newStudent,
   saveStudent,
+  saveStudents,
   setHold,
   setStudentActive,
   type StudentDetails,
@@ -170,12 +171,14 @@ export async function importStudents(csv: string, save: boolean, adminId: string
   const added = await Promise.all(
     checked.flatMap((row) => (row.result === 'new' && row.details ? [newStudent(row.details)] : [])),
   )
-  const changed = checked.filter((row) => row.result === 'change')
+  const changed = checked.flatMap(({ result, id, details }) =>
+    result === 'change' && id && details ? [{ id, details }] : [],
+  )
   try {
     await prisma.$transaction(
       async (tx) => {
         if (added.length > 0) await insertStudents(tx, added)
-        for (const { id, details } of changed) if (id && details) await saveStudent(tx, id, details)
+        if (changed.length > 0) await saveStudents(tx, changed)
         await tx.auditLog.create({
           data: {
             action: 'students_imported',

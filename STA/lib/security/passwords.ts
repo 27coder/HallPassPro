@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto'
 import bcrypt from 'bcryptjs'
 
 const BCRYPT_COST = 12
@@ -73,9 +74,25 @@ export function hashPassword(password: string): Promise<string> {
 /** Pass null when there is no such user. It still takes the same time. */
 export async function checkPassword(password: string, hash: string | null): Promise<boolean> {
   const matches = await bcrypt.compare(password, hash ?? FAKE_HASH)
+  if (hash && needsNewHash(hash)) await bcrypt.compare(password, FAKE_HASH)
   return matches && hash !== null
 }
 
 export function needsNewHash(hash: string): boolean {
   return bcrypt.getRounds(hash) < BCRYPT_COST
+}
+
+// No letters or digits that look alike.
+const EASY_TO_READ = 'abcdefghjkmnpqrstuvwxyz23456789'
+const ONE_TIME_COST = 6
+
+/**
+ * A random password to hand to someone, such as "k7mw-3hqd-xn4t". They must change it at their
+ * first login. It is far too random to guess, so it can have a quick hash. A slow one for
+ * every student in an import would take minutes. The first login saves a slow one.
+ */
+export async function oneTimePassword(): Promise<{ password: string; hash: string }> {
+  const letters = Array.from({ length: 12 }, () => EASY_TO_READ[randomInt(EASY_TO_READ.length)]).join('')
+  const password = letters.match(/.{4}/g)!.join('-')
+  return { password, hash: await bcrypt.hash(password, ONE_TIME_COST) }
 }

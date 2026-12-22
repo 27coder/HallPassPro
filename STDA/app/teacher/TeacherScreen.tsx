@@ -1,199 +1,154 @@
 'use client'
 
-import { signOut } from 'next-auth/react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
+import FindStudent from '@/components/FindStudent'
+import PassHistory from '@/components/PassHistory'
+import { ErrorNote, LiveStatus, PageHeader } from '@/components/ui'
+import { useChange, useLive, useNow } from '@/lib/client'
+import { OPEN_STATUSES, overdue, type Action } from '@/lib/pass-rules'
+import { elapsed, type PassView } from '@/lib/view'
 
-interface Pass {
-  id: string
-  student: { name: string; isOnHold: boolean; holdUntil?: string | null; holdReason?: string | null }
-  destination: { name: string; room: string }
-  fromRoom: string
-  notes?: string | null
-  destinationNote?: string | null
-  status: string
-  approvedAt?: string | null
-  arrivedAt?: string | null
-  departedDestAt?: string | null
-}
-
-function fmt(start?: string | null, now = Date.now()) {
-  if (!start) return '0:00'
-  const sec = Math.max(0, Math.floor((now - new Date(start).getTime()) / 1000))
-  return `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`
-}
+const COLUMNS = [
+  {
+    title: '1. Pending',
+    statuses: ['pending'],
+    badge: 'badge-pending',
+    box: 'border-yellow-200 bg-yellow-50',
+    line: (pass: PassView) => `→ ${pass.to}`,
+    empty: 'None waiting',
+  },
+  {
+    title: '2. In Transit Out',
+    statuses: ['in_transit_out'],
+    badge: 'badge-transit',
+    box: 'border-amber-200 bg-amber-50',
+    line: (pass: PassView) => `Walking to ${pass.to}`,
+    empty: 'No one in transit',
+  },
+  {
+    title: '3. At Destination',
+    statuses: ['at_destination'],
+    badge: 'badge-arrived',
+    box: 'border-violet-200 bg-violet-50',
+    line: (pass: PassView) => `Checked in at ${pass.to}`,
+    empty: 'None checked in',
+  },
+  {
+    title: '4. Returning',
+    statuses: ['returning', 'recalled'],
+    badge: 'badge-returning',
+    box: 'border-sky-200 bg-sky-50',
+    line: (pass: PassView) => (pass.status === 'recalled' ? 'Recalled by Admin' : `Leaving ${pass.to}`),
+    empty: 'None returning',
+  },
+]
 
 export default function TeacherScreen() {
-  const [passes, setPasses] = useState<Pass[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [now, setNow] = useState(() => Date.now())
+  const live = useLive<PassView[]>('/api/passes')
+  const { busy, error, change } = useChange()
+  const [version, setVersion] = useState(0)
+  const now = useNow()
 
-  const fetchPasses = useCallback(async () => {
-    const res = await fetch('/api/passes', { cache: 'no-store' })
-    if (res.ok) {
-      const data = await res.json()
-      if (Array.isArray(data)) setPasses(data)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchPasses()
-    const poll = setInterval(fetchPasses, 4000)
-    const tick = setInterval(() => setNow(Date.now()), 1000)
-    return () => {
-      clearInterval(poll)
-      clearInterval(tick)
-    }
-  }, [fetchPasses])
-
-  const act = async (id: string, action: 'approve' | 'deny' | 'return') => {
-    setError('')
-    setLoading(true)
-    const res = await fetch(`/api/passes/${id}/${action}`, { method: 'PUT' })
-    setLoading(false)
-    if (!res.ok) {
-      const d = await res.json()
-      setError(d.error || 'Action failed')
-    } else {
-      fetchPasses()
-    }
+  const act = async (passId: string, action: Action) => {
+    await change(`/api/passes/${passId}/${action}`, 'PUT')
+    // Also after an error: someone else may have been first.
+    setVersion((old) => old + 1)
+    void live.refresh()
   }
-
-  const handleLogout = async () => {
-    await signOut({ redirect: false })
-    // A full page load, so nothing from this session stays in memory.
-    window.location.assign('/login')
-  }
-
-  const pending = passes.filter((p) => p.status === 'pending')
-  const inTransitOut = passes.filter((p) => p.status === 'in_transit_out')
-  const atDest = passes.filter((p) => p.status === 'at_destination')
-  const returning = passes.filter((p) => p.status === 'returning' || p.status === 'recalled')
+  const passes = live.data ?? []
+  const finished = passes.filter((pass) => !(OPEN_STATUSES as string[]).includes(pass.status))
 
   return (
-    <div className="min-h-screen p-6">
+    <div className="min-h-screen p-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-violet-700">
-              HallPass Pro · STDA Teacher
-            </span>
-            <h1 className="text-3xl font-bold text-gray-800">Live Trip Verification Board</h1>
-            <p className="text-gray-600 text-sm">See exactly who is walking, who arrived, and who is heading back</p>
+        <PageHeader label="STDA Teacher" title="Live Trip Verification Board">
+          See exactly who is walking, who arrived, and who is heading back
+        </PageHeader>
+        <LiveStatus live={live} />
+        {error && (
+          <div className="mb-4">
+            <ErrorNote>{error}</ErrorNote>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
-              Change Password
-            </a>
-            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold">
-              Logout
-            </button>
-          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+          {COLUMNS.map((column) => {
+            const inColumn = passes.filter((pass) => column.statuses.includes(pass.status))
+            return (
+              <div key={column.title} className="card p-4">
+                <h2 className="font-bold text-gray-800 mb-3 flex justify-between">
+                  <span>{column.title}</span>
+                  <span className={`badge ${column.badge}`}>{inColumn.length}</span>
+                </h2>
+                <div className="space-y-3">
+                  {inColumn.map((pass) => (
+                    <Card key={pass.id} pass={pass} now={now} busy={busy} act={act} box={column.box} line={column.line(pass)} />
+                  ))}
+                  {inColumn.length === 0 && <p className="text-xs text-gray-500 text-center py-6">{column.empty}</p>}
+                </div>
+              </div>
+            )
+          })}
         </div>
 
-        {error && <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
+        <FindStudent version={version} busy={busy} act={act} />
+        <PassHistory passes={finished} />
+      </div>
+    </div>
+  )
+}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {/* Column 1: Pending */}
-          <div className="card p-4">
-            <h2 className="font-bold text-gray-800 mb-3 flex justify-between">
-              <span>1. Pending</span>
-              <span className="badge badge-pending">{pending.length}</span>
-            </h2>
-            <div className="space-y-3">
-              {pending.map((p) => (
-                <div key={p.id} className="p-3 rounded-lg border-2 border-yellow-200 bg-yellow-50">
-                  <p className="font-bold text-sm">{p.student.name}</p>
-                  <p className="text-xs text-gray-600">→ {p.destination.name}</p>
-                  {p.notes && <p className="text-xs text-gray-600 mt-1">{p.notes}</p>}
-                  <div className="flex gap-2 mt-3">
-                    <button onClick={() => act(p.id, 'approve')} disabled={loading} className="flex-1 bg-violet-600 hover:bg-violet-700 text-white py-1.5 rounded text-xs font-semibold">
-                      Approve
-                    </button>
-                    <button onClick={() => act(p.id, 'deny')} disabled={loading} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-1.5 rounded text-xs font-semibold">
-                      Deny
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {pending.length === 0 && <p className="text-xs text-gray-400 text-center py-6">None waiting</p>}
-            </div>
-          </div>
+type CardProps = {
+  pass: PassView
+  now: number
+  busy: boolean
+  act: (passId: string, action: Action) => void
+  box: string
+  line: string
+}
 
-          {/* Column 2: In Transit Out */}
-          <div className="card p-4">
-            <h2 className="font-bold text-gray-800 mb-3 flex justify-between">
-              <span>2. In Transit Out</span>
-              <span className="badge badge-transit">{inTransitOut.length}</span>
-            </h2>
-            <div className="space-y-3">
-              {inTransitOut.map((p) => {
-                const late = p.approvedAt && (now - new Date(p.approvedAt).getTime()) / 60000 >= 3
-                return (
-                  <div key={p.id} className={`p-3 rounded-lg border-2 ${late ? 'border-red-400 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
-                    <div className="flex justify-between">
-                      <p className="font-bold text-sm">{p.student.name}</p>
-                      <span className={`font-mono text-xs font-bold ${late ? 'text-red-700' : 'text-amber-800'}`}>
-                        {fmt(p.approvedAt, now)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-600">Walking to {p.destination.name}</p>
-                    {late && <p className="text-[11px] font-bold text-red-700 mt-1">Transit alert (&gt;3m no check-in)</p>}
-                  </div>
-                )
-              })}
-              {inTransitOut.length === 0 && <p className="text-xs text-gray-400 text-center py-6">No one in transit</p>}
-            </div>
-          </div>
+function Card({ pass, now, busy, act, box, line }: CardProps) {
+  const late = overdue(pass, now)
+  const { onHold } = pass.student
+  const pending = pass.status === 'pending'
+  const color =
+    late || (pending && onHold) ? 'border-red-400 bg-red-50' : pass.status === 'recalled' ? 'border-orange-400 bg-orange-50' : box
+  const button = (action: Action, label: string, look: string, disabled = busy) => (
+    <button
+      onClick={() => act(pass.id, action)}
+      disabled={disabled}
+      className={`flex-1 ${look} text-white py-2 rounded-lg text-sm font-semibold disabled:opacity-40`}
+    >
+      {label}
+    </button>
+  )
 
-          {/* Column 3: Checked In at Destination */}
-          <div className="card p-4">
-            <h2 className="font-bold text-gray-800 mb-3 flex justify-between">
-              <span>3. At Destination</span>
-              <span className="badge badge-arrived">{atDest.length}</span>
-            </h2>
-            <div className="space-y-3">
-              {atDest.map((p) => (
-                <div key={p.id} className="p-3 rounded-lg border-2 border-violet-200 bg-violet-50">
-                  <div className="flex justify-between">
-                    <p className="font-bold text-sm">{p.student.name}</p>
-                    <span className="font-mono text-xs font-bold text-violet-800">{fmt(p.arrivedAt, now)}</span>
-                  </div>
-                  <p className="text-xs text-gray-600">Checked in at {p.destination.name}</p>
-                </div>
-              ))}
-              {atDest.length === 0 && <p className="text-xs text-gray-400 text-center py-6">None checked in</p>}
-            </div>
-          </div>
-
-          {/* Column 4: Returning */}
-          <div className="card p-4">
-            <h2 className="font-bold text-gray-800 mb-3 flex justify-between">
-              <span>4. Returning</span>
-              <span className="badge badge-returning">{returning.length}</span>
-            </h2>
-            <div className="space-y-3">
-              {returning.map((p) => (
-                <div key={p.id} className="p-3 rounded-lg border-2 border-sky-200 bg-sky-50">
-                  <div className="flex justify-between">
-                    <p className="font-bold text-sm">{p.student.name}</p>
-                    <span className="font-mono text-xs font-bold text-sky-800">{fmt(p.departedDestAt, now)}</span>
-                  </div>
-                  <p className="text-xs text-gray-600">Leaving {p.destination.name}</p>
-                  {p.destinationNote && <p className="text-xs text-sky-800 mt-1">Note: {p.destinationNote}</p>}
-                  <button
-                    onClick={() => act(p.id, 'return')}
-                    disabled={loading}
-                    className="w-full mt-2 bg-green-600 hover:bg-green-700 text-white py-1.5 rounded text-xs font-semibold"
-                  >
-                    Confirm Back in Class
-                  </button>
-                </div>
-              ))}
-              {returning.length === 0 && <p className="text-xs text-gray-400 text-center py-6">None returning</p>}
-            </div>
-          </div>
-        </div>
+  return (
+    <div className={`p-3 rounded-lg border-2 ${color}`}>
+      <div className="flex justify-between gap-2">
+        <p className="font-bold text-sm">{pass.student.name}</p>
+        {pass.startedAt && (
+          <span className={`font-mono text-sm font-bold ${late ? 'text-red-700' : 'text-gray-700'}`}>
+            {elapsed(pass.startedAt, now)}
+          </span>
+        )}
+        {pending && onHold && <span className="badge badge-hold">Hold</span>}
+      </div>
+      <p className="text-xs text-gray-600">{line}</p>
+      {pending && pass.notes && <p className="text-xs text-gray-600 mt-1">{pass.notes}</p>}
+      {pending && onHold && <p className="text-xs text-red-700 mt-1">Only an admin can approve this one.</p>}
+      {pass.deskNote && <p className="text-xs text-sky-800 mt-1">Note: {pass.deskNote}</p>}
+      {pass.overrideReason && <p className="text-xs text-violet-700 mt-1">Admin: {pass.overrideReason}</p>}
+      {late && (
+        <p className="text-[11px] font-bold text-red-700 mt-1">
+          Over {late.limit} min {late.note}
+        </p>
+      )}
+      <div className="flex gap-2 mt-3 empty:hidden">
+        {pending && button('approve', 'Approve', 'bg-violet-600 hover:bg-violet-700', busy || onHold)}
+        {pending && button('deny', 'Deny', 'bg-red-600 hover:bg-red-700')}
+        {(pass.status === 'returning' || pass.status === 'recalled') &&
+          button('return', 'Confirm Back in Class', 'bg-green-600 hover:bg-green-700')}
       </div>
     </div>
   )

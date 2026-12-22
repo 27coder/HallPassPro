@@ -13,3 +13,8 @@ export function lockSeconds(failures: number): number {
 
 /** lockSeconds(1), lockSeconds(2)... up to MAX_FAILURES. The database query picks from this list. */
 export const LOCK_STEPS = Array.from({ length: MAX_FAILURES }, (_, i) => lockSeconds(i + 1))
+
+/** Whether a login has to wait or needs an admin. */
+export function isLocked(row: { failures: number; lockedUntil: Date | null }): boolean {
+  return row.failures >= MAX_FAILURES || (row.lockedUntil !== null && row.lockedUntil > new Date())
+}

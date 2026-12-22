@@ -1,10 +1,7 @@
 import CredentialsProvider from 'next-auth/providers/credentials'
+import { APP } from './app-config'
 import { logIn } from './security/login'
 import { BUSY, waitCode } from './security/login-message'
-
-// Kept in the session, so a login from one app never works in another,
-// even if they were given the same NEXTAUTH_SECRET by mistake.
-const APP = 'TA'
 
 // 12 hours
 export const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
@@ -36,7 +33,8 @@ export const authOptions = {
     }),
   ],
   callbacks: {
-    // Store only what lib/session.ts needs to look the user up.
+    // Store only what lib/session.ts needs to look the user up. The app's name is there so a
+    // login from one app never works in another, even with the same NEXTAUTH_SECRET.
     async jwt({ token, user }: { token: any; user?: any }) {
       if (user) return { app: APP, id: user.id, tokenVersion: user.tokenVersion, loginAt: Date.now() }
       if (token.app !== APP) return {}

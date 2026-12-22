@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { startOfToday } from '@/lib/school-day'
+import { addDays, schoolDate, startOfDate, startOfToday } from '@/lib/school-day'
 
 test.each([
   // [now, time zone, start of the school's day]
@@ -33,4 +33,13 @@ test('every hour of a year: the day starts at 0:00 and holds that hour', () => {
 test('without a setting, the school is in Georgia', () => {
   const now = new Date('2027-01-12T01:00:00Z')
   expect(startOfToday(now)).toEqual(startOfToday(now, 'America/New_York'))
+})
+
+test('dates at the school', () => {
+  expect(schoolDate(new Date('2027-01-12T04:59:59Z'), 'America/New_York')).toBe('2027-01-11')
+  expect(schoolDate(new Date('2027-01-12T05:00:00Z'), 'America/New_York')).toBe('2027-01-12')
+  expect(startOfDate('2027-03-14', 'America/New_York').toISOString()).toBe('2027-03-14T05:00:00.000Z')
+  expect(startOfDate('2027-03-15', 'America/New_York').toISOString()).toBe('2027-03-15T04:00:00.000Z')
+  expect(addDays('2027-03-01', -1)).toBe('2027-02-28')
+  expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
 })

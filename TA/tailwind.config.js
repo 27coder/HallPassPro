@@ -1,12 +1,15 @@
+const colors = require('tailwindcss/colors')
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
+    './lib/*.ts',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
     './app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
-    extend: {},
+    // The colour of this app, for the screens that all three apps share.
+    extend: { colors: { brand: colors.emerald } },
   },
   plugins: [],
 }

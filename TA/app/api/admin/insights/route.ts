@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { asOfToday } from '@/lib/passes'
 import { isActiveHold } from '@/lib/sanitize'
+import { startOfToday } from '@/lib/school-day'
 import { requireRole } from '@/lib/session'
 
 export async function GET() {
   const { user, error } = await requireRole('admin')
   if (error) return error
 
-  const [passes, students, auditLogs] = await Promise.all([
+  const [storedPasses, students, auditLogs] = await Promise.all([
     prisma.pass.findMany({
       include: {
         student: { select: { id: true, name: true, grade: true, isOnHold: true, holdUntil: true } },
@@ -24,6 +26,9 @@ export async function GET() {
       include: { actor: { select: { name: true, role: true } } },
     }),
   ])
+
+  const today = startOfToday()
+  const passes = storedPasses.map((p) => asOfToday(p, today))
 
   const now = Date.now()
   const durations = passes
@@ -63,7 +68,10 @@ export async function GET() {
     sEntry.total += 1
     if (p.status === 'revoked') sEntry.revoked += 1
     const endedAt = p.returnedAt ?? (p.status === 'revoked' ? p.overriddenAt : null)
-    if (((endedAt?.getTime() ?? now) - p.issuedAt.getTime()) / 60000 >= p.maxDurationMin) {
+    const stillOut = p.status === 'active' || p.status === 'recalled'
+    // Not known for a pass left open on an earlier day.
+    const outUntil = endedAt?.getTime() ?? (stillOut ? now : null)
+    if (outUntil !== null && (outUntil - p.issuedAt.getTime()) / 60000 >= p.maxDurationMin) {
       sEntry.overdue += 1
     }
     studentMap.set(p.studentId, sEntry)

@@ -1,7 +1,10 @@
+import type { Pass } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
+import { asOfToday, closeLeftOpen, openToday } from '@/lib/passes'
 import { cleanRoom, cleanText, isActiveHold } from '@/lib/sanitize'
+import { startOfToday } from '@/lib/school-day'
 import { id, readJson, text } from '@/lib/security/input'
 import { requireUser, requireWrite } from '@/lib/session'
 
@@ -39,10 +42,7 @@ export async function POST(req: NextRequest) {
   }
 
   const existingOpen = await prisma.pass.findFirst({
-    where: {
-      studentId: student.id,
-      status: { in: ['pending', 'in_transit_out', 'at_destination', 'returning', 'recalled'] },
-    },
+    where: { studentId: student.id, ...openToday() },
   })
   if (existingOpen) {
     return NextResponse.json({ error: 'You already have an active pass in progress.' }, { status: 409 })
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     where: { id: destinationId },
     include: {
       passes: {
-        where: { status: { in: ['in_transit_out', 'at_destination'] } },
+        where: { ...openToday(), status: { in: ['in_transit_out', 'at_destination'] } },
         select: { id: true },
       },
     },
@@ -70,16 +70,21 @@ export async function POST(req: NextRequest) {
 
   let pass
   try {
-    pass = await prisma.pass.create({
-      data: {
-        studentId: student.id,
-        teacherId: student.teacherId ?? undefined,
-        destinationId: destination.id,
-        fromRoom,
-        notes,
-        status: 'pending',
-      },
-    })
+    // All or nothing: close what was left open on an earlier day, then create this one.
+    const results = await prisma.$transaction([
+      ...closeLeftOpen(student.id),
+      prisma.pass.create({
+        data: {
+          studentId: student.id,
+          teacherId: student.teacherId ?? undefined,
+          destinationId: destination.id,
+          fromRoom,
+          notes,
+          status: 'pending',
+        },
+      }),
+    ])
+    pass = results[results.length - 1] as Pass
   } catch (e) {
     // Two requests at once: the database lets only one through.
     if (!isUniqueViolation(e)) throw e
@@ -118,5 +123,6 @@ export async function GET(req: NextRequest) {
     },
   })
 
-  return NextResponse.json(passes)
+  const today = startOfToday()
+  return NextResponse.json(passes.map((p) => asOfToday(p, today)))
 }

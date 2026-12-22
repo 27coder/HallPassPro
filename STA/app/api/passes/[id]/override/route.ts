@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
+import { isFromEarlierDay, isOpen } from '@/lib/passes'
 import { cleanText } from '@/lib/sanitize'
 import { isId, readJson, text } from '@/lib/security/input'
 import { requireWrite } from '@/lib/session'
@@ -28,9 +29,15 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   if (!pass) {
     return NextResponse.json({ error: 'Pass not found' }, { status: 404 })
   }
+  // It would count as left open again straight away.
+  const earlierDay = isFromEarlierDay(pass)
+  if (earlierDay && isOpen(newStatus)) {
+    return NextResponse.json({ error: 'This pass is from an earlier day. A new pass is needed.' }, { status: 409 })
+  }
 
   const data: any = {
     status: newStatus,
+    closedAutomatically: false,
     overriddenById: user.id,
     overrideReason: reason,
     overriddenAt: new Date(),
@@ -45,13 +52,13 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     data.deniedById = user.id
   }
   if (newStatus === 'returned') {
-    data.returnedAt = new Date()
+    // The student is back, but on an earlier day nobody noted when.
+    if (!earlierDay) data.returnedAt = new Date()
     data.returnedById = user.id
   }
   if (newStatus === 'approved' || newStatus === 'recalled') {
     data.returnedAt = null
     data.returnedById = null
-    data.closedAutomatically = false
   }
 
   let updated

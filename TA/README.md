@@ -21,6 +21,11 @@ A streamlined 2-role workflow where **students do not log in or create passes**:
   `node scripts/unlock-login.js someone@school.org`.
 - Give each app its own `NEXTAUTH_SECRET`.
 
+## Passes left open
+
+A pass still open from an earlier day stops counting as out, and the student can get a new one. It's shown as "not confirmed", because nobody
+confirmed the return. Set `SCHOOL_TIME_ZONE` so the day starts at the right time. The demo passes are from the day you ran the seed.
+
 ## Shared files
 
 Some files are the same in all three apps. `scripts/sync-shared.mjs` in the main folder lists them. Edit them in `TA` only, then run

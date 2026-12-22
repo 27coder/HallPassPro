@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/db'
+import { openToday } from '@/lib/passes'
 import { id, readJson } from '@/lib/security/input'
 import { requireUser, requireWrite } from '@/lib/session'
 
@@ -12,7 +13,7 @@ export async function GET() {
     orderBy: { name: 'asc' },
     include: {
       passes: {
-        where: { status: { in: ['in_transit_out', 'at_destination'] } },
+        where: { ...openToday(), status: { in: ['in_transit_out', 'at_destination'] } },
         select: { id: true, status: true },
       },
     },

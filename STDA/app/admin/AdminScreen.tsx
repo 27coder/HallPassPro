@@ -54,6 +54,7 @@ export default function AdminScreen() {
   const [overridePass, setOverridePass] = useState<Pass | null>(null)
   const [overrideStatus, setOverrideStatus] = useState('recalled')
   const [overrideReason, setOverrideReason] = useState('')
+  const [overrideError, setOverrideError] = useState('')
 
   const [holdStudent, setHoldStudent] = useState<HoldStudent | null>(null)
   const [holdReason, setHoldReason] = useState('')
@@ -85,6 +86,7 @@ export default function AdminScreen() {
     e.preventDefault()
     if (!overridePass) return
     setLoading(true)
+    setOverrideError('')
     const res = await fetch(`/api/passes/${overridePass.id}/override`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -95,6 +97,9 @@ export default function AdminScreen() {
       setOverridePass(null)
       setOverrideReason('')
       fetchAll()
+    } else {
+      const data = await res.json().catch(() => null)
+      setOverrideError(data?.error || 'Could not change the pass. Please try again.')
     }
   }
 
@@ -241,7 +246,10 @@ export default function AdminScreen() {
                       <button
                         onClick={() => {
                           setOverridePass(p)
-                          setOverrideStatus(p.status === 'pending' ? 'in_transit_out' : 'recalled')
+                          setOverrideError('')
+                          setOverrideStatus(
+                            p.status === 'not confirmed' ? 'returned' : p.status === 'pending' ? 'in_transit_out' : 'recalled'
+                          )
                           setOverrideReason('')
                         }}
                         className="bg-violet-600 hover:bg-violet-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
@@ -373,6 +381,11 @@ export default function AdminScreen() {
               rows={3}
               required
             />
+            {overrideError && (
+              <p role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+                {overrideError}
+              </p>
+            )}
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setOverridePass(null)} className="btn-secondary">Cancel</button>
               <button type="submit" disabled={loading} className="btn-primary">Apply</button>

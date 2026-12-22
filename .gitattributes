@@ -6,3 +6,7 @@
 **/app/account/** text eol=lf
 **/app/api/account/** text eol=lf
 **/scripts/** text eol=lf
+**/tests/** text eol=lf
+**/proxy.ts text eol=lf
+**/next.config.ts text eol=lf
+**/vitest.config.mts text eol=lf

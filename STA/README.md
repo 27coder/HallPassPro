@@ -24,8 +24,12 @@ The classic 3-role hall pass workflow:
 
 ## Shared files
 
-`lib/security`, `app/account`, `app/api/account` and `scripts` are the same in all three apps. Edit them in `TA` only, then run
-`node scripts/sync-shared.mjs` in the main folder.
+Some files are the same in all three apps. `scripts/sync-shared.mjs` in the main folder lists them. Edit them in `TA` only, then run
+`node scripts/sync-shared.mjs` there.
+
+## Checks
+
+`npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. GitHub runs them on every pull request.
 
 ## Demo Accounts
 

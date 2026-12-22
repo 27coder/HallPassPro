@@ -1,2 +1,8 @@
 # Prisma checksums migration files, so their line endings must never change.
 **/prisma/migrations/** text eol=lf
+
+# Shared files are compared between the apps. See scripts/sync-shared.mjs.
+**/lib/security/** text eol=lf
+**/app/account/** text eol=lf
+**/app/api/account/** text eol=lf
+**/scripts/** text eol=lf

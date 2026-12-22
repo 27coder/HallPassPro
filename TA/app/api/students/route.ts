@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { z } from 'zod'
+import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanText, isActiveHold } from '@/lib/sanitize'
-import { requireRole } from '@/lib/session'
+import { id, readJson, text } from '@/lib/security/input'
+import { requireRole, requireWrite } from '@/lib/session'
 
 export async function GET() {
   const { user, error } = await requireRole('teacher', 'admin')
@@ -31,16 +33,19 @@ export async function GET() {
   )
 }
 
+const Body = z.object({
+  name: text('Name'),
+  studentNumber: text('Student ID'),
+  grade: text('Grade').nullish(),
+  teacherId: id('That teacher is not valid').nullish(),
+})
+
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireRole('admin')
+  const { user, error } = await requireWrite(req, 'admin')
   if (error) return error
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const name = cleanText(body.name, 80)
   const studentNumber = cleanText(body.studentNumber, 30)
@@ -48,6 +53,13 @@ export async function POST(req: NextRequest) {
 
   if (!name || !studentNumber) {
     return NextResponse.json({ error: 'Name and Student ID are required' }, { status: 400 })
+  }
+
+  if (body.teacherId) {
+    const teacher = await prisma.user.findUnique({ where: { id: body.teacherId }, select: { role: true } })
+    if (teacher?.role !== 'teacher') {
+      return NextResponse.json({ error: 'Teacher not found' }, { status: 404 })
+    }
   }
 
   try {
@@ -60,7 +72,8 @@ export async function POST(req: NextRequest) {
       },
     })
     return NextResponse.json(student, { status: 201 })
-  } catch {
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e
     return NextResponse.json({ error: 'Student ID already exists' }, { status: 409 })
   }
 }

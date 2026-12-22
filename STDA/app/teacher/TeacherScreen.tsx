@@ -81,9 +81,14 @@ export default function TeacherScreen() {
             <h1 className="text-3xl font-bold text-gray-800">Live Trip Verification Board</h1>
             <p className="text-gray-600 text-sm">See exactly who is walking, who arrived, and who is heading back</p>
           </div>
-          <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold">
-            Logout
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
+              Change Password
+            </a>
+            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold">
+              Logout
+            </button>
+          </div>
         </div>
 
         {error && <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}

@@ -1,19 +1,23 @@
 import { PassStatus } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanRoom, cleanText, isActiveHold, validateText } from '@/lib/sanitize'
-import { requireRole, requireUser } from '@/lib/session'
+import { readJson, text } from '@/lib/security/input'
+import { requireUser, requireWrite } from '@/lib/session'
+
+const Body = z.object({
+  fromRoom: text('From Room'),
+  to: text('Destination'),
+  notes: text('Notes').nullish(),
+})
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireRole('student')
+  const { user, error } = await requireWrite(req, 'student')
   if (error) return error
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const fromRoomCheck = validateText(cleanRoom(body.fromRoom, 1000), 'From Room', 1, 30)
   if (!fromRoomCheck.valid) {

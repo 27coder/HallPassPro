@@ -1,20 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { cleanText } from '@/lib/sanitize'
-import { requireRole } from '@/lib/session'
+import { isId, readJson, text } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
+
+// The note, and so the whole body, is optional.
+const Body = z.object({ destinationNote: text('Note').nullish() }).optional()
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const { user, error } = await requireRole('destination', 'admin')
+  const { user, error } = await requireWrite(req, 'destination', 'admin')
   if (error) return error
+  if (!isId(params.id)) return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
 
-  let destinationNote: string | null = null
-  try {
-    const body = await req.json()
-    if (body?.destinationNote) destinationNote = cleanText(body.destinationNote, 250)
-  } catch {
-    // optional body
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
+  const destinationNote = cleanText(body?.destinationNote, 250) || null
 
   const pass = await prisma.pass.findUnique({
     where: { id: params.id },

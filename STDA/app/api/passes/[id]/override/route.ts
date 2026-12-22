@@ -1,26 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanText } from '@/lib/sanitize'
-import { requireRole } from '@/lib/session'
+import { isId, readJson, text } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
 
 const ALLOWED = ['in_transit_out', 'at_destination', 'returning', 'returned', 'denied', 'recalled'] as const
 
+const Body = z.object({ status: z.enum(ALLOWED, { error: 'Invalid status' }), reason: text('Reason').nullish() })
+
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const { user, error } = await requireRole('admin')
+  const { user, error } = await requireWrite(req, 'admin')
   if (error) return error
+  if (!isId(params.id)) return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const newStatus = body.status
-  if (!ALLOWED.includes(newStatus)) {
-    return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
-  }
 
   const reason = cleanText(body.reason, 250) || 'Admin override'
   const pass = await prisma.pass.findUnique({ where: { id: params.id }, include: { student: true } })

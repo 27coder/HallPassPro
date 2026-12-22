@@ -37,7 +37,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     overriddenAt: new Date(),
   }
   if (newStatus === 'returned') data.returnedAt = new Date()
-  if (newStatus === 'active') data.returnedAt = null
+  if (newStatus === 'active' || newStatus === 'recalled') data.returnedAt = null
 
   const updated = await prisma.pass.update({ where: { id: params.id }, data })
 

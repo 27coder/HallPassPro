@@ -9,6 +9,9 @@ export async function GET() {
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  if (session.user.role !== 'teacher' && session.user.role !== 'admin') {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  }
 
   const where = session.user.role === 'teacher' ? { teacherId: session.user.id } : {}
   const students = await prisma.student.findMany({

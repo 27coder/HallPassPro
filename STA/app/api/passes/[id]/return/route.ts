@@ -32,6 +32,10 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     }
   }
 
+  if (!['student', 'teacher', 'admin'].includes(session.user.role)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  }
+
   await prisma.pass.update({
     where: { id },
     data: { status: 'returned', returnedAt: new Date() },

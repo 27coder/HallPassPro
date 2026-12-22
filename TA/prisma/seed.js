@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs')
 const { PrismaClient } = require('@prisma/client')
+const { databaseTarget } = require('../scripts/db-target')
 
 const prisma = new PrismaClient()
 
@@ -7,7 +8,27 @@ function minutesAgo(mins) {
   return new Date(Date.now() - mins * 60 * 1000)
 }
 
+// The demo accounts have public passwords, so seeding must be asked for by name.
+async function assertDemoDatabase() {
+  if (process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error('Seed refused: ALLOW_DEMO_SEED is not "true".')
+  }
+  const target = databaseTarget()
+  if (process.env.DEMO_SEED_TARGET !== target) {
+    throw new Error(`Seed refused: DEMO_SEED_TARGET must be exactly "${target}" to seed that database.`)
+  }
+  const realUser = await prisma.user.findFirst({
+    where: { NOT: { email: { endsWith: '@example.com' } } },
+    select: { id: true },
+  })
+  if (realUser) {
+    throw new Error('Seed refused: this database has a user whose email does not end in @example.com.')
+  }
+}
+
 async function main() {
+  await assertDemoDatabase()
+
   const adminPassword = await bcrypt.hash('admin123', 10)
   const teacherPassword = await bcrypt.hash('teacher123', 10)
 

@@ -6,7 +6,8 @@ import { cleanText } from '@/lib/sanitize'
 
 const ALLOWED_STATUSES = ['approved', 'denied', 'recalled', 'returned'] as const
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getServerSession(authOptions)
   if (!session || session.user.role !== 'admin') {
     return NextResponse.json({ error: 'Admin access required' }, { status: 403 })

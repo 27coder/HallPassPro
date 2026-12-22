@@ -217,13 +217,19 @@ export default function StudentDashboard() {
                     <p className="text-4xl font-mono font-bold text-gray-800">
                       {formatElapsed(activePass.approvedAt, null, now)}
                     </p>
-                    <button
-                      onClick={() => handleReturn(activePass.id)}
-                      disabled={loading}
-                      className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
-                    >
-                      I&apos;m Back in Class
-                    </button>
+                    {activePass.status === 'recalled' ? (
+                      <p className="mt-3 text-sm font-semibold text-orange-800">
+                        Go back to class. Your teacher will confirm your return.
+                      </p>
+                    ) : (
+                      <button
+                        onClick={() => handleReturn(activePass.id)}
+                        disabled={loading}
+                        className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+                      >
+                        I&apos;m Back in Class
+                      </button>
+                    )}
                   </>
                 ) : (
                   <p className="text-sm font-medium text-yellow-800">Waiting for teacher approval...</p>

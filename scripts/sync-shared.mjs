@@ -11,6 +11,8 @@ const COPIES = ['STA', 'STDA']
 // Single files, and whole folders. A file that isn't in TA is removed from the copies of a folder.
 const SHARED = [
   'lib/security',
+  'lib/db.ts',
+  'lib/school-day.ts',
   'app/account',
   'app/api/account',
   'scripts',

@@ -13,5 +13,5 @@ export default defineConfig({
       '@': path('.'),
     },
   },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts', 'lib/*.test.ts'] },
 })

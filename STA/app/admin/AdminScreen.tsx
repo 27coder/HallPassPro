@@ -65,6 +65,7 @@ export default function AdminScreen() {
   const [overridePass, setOverridePass] = useState<Pass | null>(null)
   const [overrideStatus, setOverrideStatus] = useState<'approved' | 'denied' | 'recalled' | 'returned'>('approved')
   const [overrideReason, setOverrideReason] = useState('')
+  const [overrideError, setOverrideError] = useState('')
 
   // Hold modal state
   const [holdStudent, setHoldStudent] = useState<HoldStudent | null>(null)
@@ -100,6 +101,7 @@ export default function AdminScreen() {
     e.preventDefault()
     if (!overridePass) return
     setLoading(true)
+    setOverrideError('')
     const res = await fetch(`/api/passes/${overridePass.id}/override`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -110,6 +112,9 @@ export default function AdminScreen() {
       setOverridePass(null)
       setOverrideReason('')
       fetchAll()
+    } else {
+      const data = await res.json().catch(() => null)
+      setOverrideError(data?.error || 'Could not change the pass. Please try again.')
     }
   }
 
@@ -344,7 +349,10 @@ export default function AdminScreen() {
                         <button
                           onClick={() => {
                             setOverridePass(pass)
-                            setOverrideStatus(pass.status === 'denied' || pass.status === 'pending' ? 'approved' : 'recalled')
+                            setOverrideError('')
+                            setOverrideStatus(
+                              pass.status === 'not confirmed' ? 'returned' : pass.status === 'denied' || pass.status === 'pending' ? 'approved' : 'recalled'
+                            )
                             setOverrideReason('')
                           }}
                           className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition"
@@ -583,6 +591,11 @@ export default function AdminScreen() {
                 required
               />
             </div>
+            {overrideError && (
+              <p role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+                {overrideError}
+              </p>
+            )}
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setOverridePass(null)} className="btn-secondary">
                 Cancel

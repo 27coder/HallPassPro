@@ -10,10 +10,18 @@ export const metadata: Metadata = {
   description: 'Student → Teacher → Destination → Admin chain-of-custody hall pass workflow',
 }
 
+// Read DEMO_MODE on every request, not once at build time.
+export const dynamic = 'force-dynamic'
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body className={inter.className}>
+        {process.env.DEMO_MODE === 'true' && (
+          <div role="note" className="bg-amber-300 text-amber-950 text-center text-xs font-bold px-4 py-1.5">
+            Demo: fake data only
+          </div>
+        )}
         <Providers>{children}</Providers>
       </body>
     </html>

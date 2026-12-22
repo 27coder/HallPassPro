@@ -65,7 +65,8 @@ export async function GET() {
     }
     sEntry.total += 1
     if (p.status === 'denied') sEntry.denied += 1
-    if (p.approvedAt && ((p.returnedAt?.getTime() ?? now) - p.approvedAt.getTime()) / 60000 >= 10) {
+    const endedAt = p.returnedAt ?? (p.status === 'denied' ? p.deniedAt ?? p.overriddenAt : null)
+    if (p.approvedAt && ((endedAt?.getTime() ?? now) - p.approvedAt.getTime()) / 60000 >= 10) {
       sEntry.overdue += 1
     }
     studentMap.set(p.studentId, sEntry)

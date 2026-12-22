@@ -3,7 +3,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getServerSession(authOptions)
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -26,10 +27,22 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
   }
 
+  // A recall is only cleared by staff, who can see that the student is back
+  if (session.user.role === 'student' && pass.status === 'recalled') {
+    return NextResponse.json(
+      { error: 'This pass was recalled. A teacher or admin must confirm your return.' },
+      { status: 403 }
+    )
+  }
+
   if (session.user.role === 'teacher') {
     if (pass.student.teacherId !== session.user.id && pass.teacherId !== session.user.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
     }
+  }
+
+  if (!['student', 'teacher', 'admin'].includes(session.user.role)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
   }
 
   await prisma.pass.update({

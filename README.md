@@ -13,9 +13,9 @@ This repository is split into **three standalone Next.js apps**, each with its o
 ```bash
 cd STA   # or TA, or STDA
 npm install
-cp .env.example .env.local   # fill DATABASE_URL & NEXTAUTH_SECRET
+cp .env.example .env         # fill DATABASE_URL & NEXTAUTH_SECRET
 npx prisma db push
-npm run seed
+npm run seed                 # demo only: see the folder's README first
 npm run dev
 ```
 

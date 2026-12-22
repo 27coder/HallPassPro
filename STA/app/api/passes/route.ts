@@ -17,12 +17,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const fromRoomCheck = validateText(body.fromRoom, 'From Room', 1, 30)
+  const fromRoomCheck = validateText(cleanRoom(body.fromRoom, 1000), 'From Room', 1, 30)
   if (!fromRoomCheck.valid) {
     return NextResponse.json({ error: fromRoomCheck.error }, { status: 400 })
   }
 
-  const toCheck = validateText(body.to, 'Destination', 1, 40)
+  const toCheck = validateText(cleanRoom(body.to, 1000), 'Destination', 1, 40)
   if (!toCheck.valid) {
     return NextResponse.json({ error: toCheck.error }, { status: 400 })
   }
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   const existingOpen = await prisma.pass.findFirst({
     where: {
       studentId: student.id,
-      status: { in: ['pending', 'approved'] },
+      status: { in: ['pending', 'approved', 'recalled'] },
     },
   })
   if (existingOpen) {

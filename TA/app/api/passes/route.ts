@@ -23,10 +23,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Please select a student' }, { status: 400 })
   }
 
-  const fromCheck = validateText(fromRoom, 'From Room', 1, 30)
+  const fromCheck = validateText(cleanRoom(fromRoom, 1000), 'From Room', 1, 30)
   if (!fromCheck.valid) return NextResponse.json({ error: fromCheck.error }, { status: 400 })
 
-  const toCheck = validateText(to, 'Destination', 1, 40)
+  const toCheck = validateText(cleanRoom(to, 1000), 'Destination', 1, 40)
   if (!toCheck.valid) return NextResponse.json({ error: toCheck.error }, { status: 400 })
 
   const student = await prisma.student.findUnique({ where: { id: studentId } })

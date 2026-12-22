@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
+import { openToday } from '@/lib/passes'
 import { cleanText, isActiveHold } from '@/lib/sanitize'
 import { id, readJson, text } from '@/lib/security/input'
 import { requireRole, requireWrite } from '@/lib/session'
@@ -17,7 +18,7 @@ export async function GET() {
       teacher: { select: { name: true, room: true } },
       holdBy: { select: { name: true } },
       passes: {
-        where: { status: { in: ['active', 'recalled'] } },
+        where: openToday(),
         select: { id: true, to: true, status: true },
         take: 1,
       },

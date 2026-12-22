@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/db'
+import { asOfToday } from '@/lib/passes'
 import { cleanText } from '@/lib/sanitize'
 import { isId, readJson, text } from '@/lib/security/input'
 import { requireWrite } from '@/lib/session'
@@ -18,10 +19,11 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   if (badBody) return badBody
   const destinationNote = cleanText(body?.destinationNote, 250) || null
 
-  const pass = await prisma.pass.findUnique({
+  const stored = await prisma.pass.findUnique({
     where: { id: params.id },
     include: { student: true, destination: true },
   })
+  const pass = stored && asOfToday(stored)
   if (!pass || (pass.status !== 'at_destination' && pass.status !== 'recalled')) {
     return NextResponse.json({ error: 'Student is not checked in at this destination' }, { status: 400 })
   }

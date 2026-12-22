@@ -1,8 +1,10 @@
-import { PassStatus } from '@prisma/client'
+import { PassStatus, type Pass } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
+import { asOfToday, closeLeftOpen, openToday } from '@/lib/passes'
 import { cleanRoom, cleanText, isActiveHold, validateText } from '@/lib/sanitize'
+import { startOfToday } from '@/lib/school-day'
 import { id, readJson, text } from '@/lib/security/input'
 import { requireUser, requireWrite } from '@/lib/session'
 
@@ -54,7 +56,7 @@ export async function POST(req: NextRequest) {
   }
 
   const existingActive = await prisma.pass.findFirst({
-    where: { studentId: student.id, status: { in: ['active', 'recalled'] } },
+    where: { studentId: student.id, ...openToday() },
   })
   if (existingActive) {
     return NextResponse.json(
@@ -69,20 +71,25 @@ export async function POST(req: NextRequest) {
 
   let pass
   try {
-    pass = await prisma.pass.create({
-      data: {
-        studentId: student.id,
-        teacherId: user.id,
-        fromRoom: cleanRoom(fromRoom, 30),
-        to: cleanRoom(to, 40),
-        notes: notes ? cleanText(notes, 300) : null,
-        maxDurationMin: duration,
-        status: 'active',
-        overriddenById: isOverride ? user.id : null,
-        overrideReason: cleanedOverrideReason,
-        overriddenAt: isOverride ? new Date() : null,
-      },
-    })
+    // All or nothing: close what was left open on an earlier day, then create this one.
+    const results = await prisma.$transaction([
+      closeLeftOpen(student.id),
+      prisma.pass.create({
+        data: {
+          studentId: student.id,
+          teacherId: user.id,
+          fromRoom: cleanRoom(fromRoom, 30),
+          to: cleanRoom(to, 40),
+          notes: notes ? cleanText(notes, 300) : null,
+          maxDurationMin: duration,
+          status: 'active',
+          overriddenById: isOverride ? user.id : null,
+          overrideReason: cleanedOverrideReason,
+          overriddenAt: isOverride ? new Date() : null,
+        },
+      }),
+    ])
+    pass = results[results.length - 1] as Pass
   } catch (e) {
     // Two requests at once: the database lets only one through.
     if (!isUniqueViolation(e)) throw e
@@ -135,5 +142,7 @@ export async function GET(req: NextRequest) {
     },
   })
 
-  return NextResponse.json(passes)
+  const today = startOfToday()
+  const shown = passes.map((p) => asOfToday(p, today))
+  return NextResponse.json(status ? shown.filter((p) => p.status === status) : shown)
 }

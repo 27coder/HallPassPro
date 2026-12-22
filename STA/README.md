@@ -22,10 +22,19 @@ The classic 3-role hall pass workflow:
   `node scripts/unlock-login.js someone@school.org`.
 - Give each app its own `NEXTAUTH_SECRET`.
 
+## Passes left open
+
+A pass still open from an earlier day stops counting as out, and the student can get a new one. It's shown as "not confirmed", because nobody
+confirmed the return. Set `SCHOOL_TIME_ZONE` so the day starts at the right time. The demo passes are from the day you ran the seed.
+
 ## Shared files
 
-`lib/security`, `app/account`, `app/api/account` and `scripts` are the same in all three apps. Edit them in `TA` only, then run
-`node scripts/sync-shared.mjs` in the main folder.
+Some files are the same in all three apps. `scripts/sync-shared.mjs` in the main folder lists them. Edit them in `TA` only, then run
+`node scripts/sync-shared.mjs` there.
+
+## Checks
+
+`npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. GitHub runs them on every pull request.
 
 ## Demo Accounts
 

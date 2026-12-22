@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { asOfToday, openToday } from '@/lib/passes'
 import { isActiveHold } from '@/lib/sanitize'
+import { startOfToday } from '@/lib/school-day'
 import { requireRole } from '@/lib/session'
 
 export async function GET() {
   const { user, error } = await requireRole('admin')
   if (error) return error
 
-  const [passes, students, destinations, auditLogs] = await Promise.all([
+  const [storedPasses, students, destinations, auditLogs] = await Promise.all([
     prisma.pass.findMany({
       include: {
         student: { select: { name: true, isOnHold: true, holdUntil: true } },
@@ -18,7 +20,7 @@ export async function GET() {
     prisma.user.findMany({ where: { role: 'student' }, select: { isOnHold: true, holdUntil: true } }),
     prisma.destination.findMany({
       include: {
-        passes: { where: { status: { in: ['in_transit_out', 'at_destination'] } }, select: { id: true } },
+        passes: { where: { ...openToday(), status: { in: ['in_transit_out', 'at_destination'] } }, select: { id: true } },
       },
     }),
     prisma.auditLog.findMany({
@@ -27,6 +29,9 @@ export async function GET() {
       include: { actor: { select: { name: true } } },
     }),
   ])
+
+  const today = startOfToday()
+  const passes = storedPasses.map((p) => asOfToday(p, today))
 
   const now = Date.now()
   const transitOutMins = passes

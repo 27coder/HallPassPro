@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { asOfToday, NOT_CONFIRMED } from '@/lib/passes'
 import { isActiveHold } from '@/lib/sanitize'
+import { startOfToday } from '@/lib/school-day'
 import { requireRole } from '@/lib/session'
 
 export async function GET() {
   const { user, error } = await requireRole('admin')
   if (error) return error
 
-  const [passes, students, auditLogs] = await Promise.all([
+  const [storedPasses, students, auditLogs] = await Promise.all([
     prisma.pass.findMany({
       include: {
         student: { select: { id: true, name: true, grade: true, isOnHold: true, holdUntil: true } },
@@ -25,6 +27,9 @@ export async function GET() {
       include: { actor: { select: { name: true, role: true } } },
     }),
   ])
+
+  const today = startOfToday()
+  const passes = storedPasses.map((p) => asOfToday(p, today))
 
   const now = Date.now()
   const durations = passes
@@ -63,7 +68,10 @@ export async function GET() {
     sEntry.total += 1
     if (p.status === 'denied') sEntry.denied += 1
     const endedAt = p.returnedAt ?? (p.status === 'denied' ? p.deniedAt ?? p.overriddenAt : null)
-    if (p.approvedAt && ((endedAt?.getTime() ?? now) - p.approvedAt.getTime()) / 60000 >= 10) {
+    const stillOut = p.status === 'approved' || p.status === 'recalled'
+    // Not known for a pass left open on an earlier day.
+    const outUntil = endedAt?.getTime() ?? (stillOut ? now : null)
+    if (p.approvedAt && outUntil !== null && (outUntil - p.approvedAt.getTime()) / 60000 >= 10) {
       sEntry.overdue += 1
     }
     studentMap.set(p.studentId, sEntry)
@@ -76,7 +84,7 @@ export async function GET() {
         total: 0,
       }
       tEntry.total += 1
-      if (p.status === 'approved' || p.status === 'returned') tEntry.approved += 1
+      if (p.status === 'approved' || p.status === 'returned' || p.status === NOT_CONFIRMED) tEntry.approved += 1
       if (p.status === 'denied') tEntry.denied += 1
       teacherMap.set(p.teacher.id, tEntry)
     }

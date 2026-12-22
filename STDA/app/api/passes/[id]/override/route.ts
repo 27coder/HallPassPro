@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
+import { isFromEarlierDay, isOpen } from '@/lib/passes'
 import { cleanText } from '@/lib/sanitize'
 import { isId, readJson, text } from '@/lib/security/input'
 import { requireWrite } from '@/lib/session'
@@ -23,10 +24,16 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   const reason = cleanText(body.reason, 250) || 'Admin override'
   const pass = await prisma.pass.findUnique({ where: { id: params.id }, include: { student: true } })
   if (!pass) return NextResponse.json({ error: 'Pass not found' }, { status: 404 })
+  // It would count as left open again straight away.
+  const earlierDay = isFromEarlierDay(pass)
+  if (earlierDay && isOpen(newStatus)) {
+    return NextResponse.json({ error: 'This pass is from an earlier day. A new pass is needed.' }, { status: 409 })
+  }
 
   const now = new Date()
   const data: any = {
     status: newStatus,
+    closedAutomatically: false,
     overriddenById: user.id,
     overrideReason: reason,
     overriddenAt: now,
@@ -41,12 +48,12 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     data.deniedAt = now
     data.deniedById = user.id
   } else if (newStatus === 'returned') {
-    data.returnedAt = now
+    // The student is back, but on an earlier day nobody noted when.
+    if (!earlierDay) data.returnedAt = now
     data.returnedById = user.id
   } else {
     data.returnedAt = null
     data.returnedById = null
-    data.closedAutomatically = false
   }
 
   let updated

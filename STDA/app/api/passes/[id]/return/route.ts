@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { asOfToday } from '@/lib/passes'
 import { isId } from '@/lib/security/input'
 import { requireWrite } from '@/lib/session'
 
@@ -9,10 +10,11 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   if (error) return error
   if (!isId(params.id)) return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
 
-  const pass = await prisma.pass.findUnique({
+  const stored = await prisma.pass.findUnique({
     where: { id: params.id },
     include: { student: true, destination: true },
   })
+  const pass = stored && asOfToday(stored)
   if (!pass || !['in_transit_out', 'at_destination', 'returning', 'recalled'].includes(pass.status)) {
     return NextResponse.json({ error: 'Pass cannot be marked returned' }, { status: 400 })
   }

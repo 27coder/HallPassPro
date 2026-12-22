@@ -1,7 +1,5 @@
+import { connection } from 'next/server'
 import LoginForm, { type DemoAccount } from './LoginForm'
-
-// Read DEMO_MODE on every request, not once at build time.
-export const dynamic = 'force-dynamic'
 
 // Kept in this server file so the passwords never reach the browser bundle.
 const demoAccounts: DemoAccount[] = [
@@ -11,6 +9,9 @@ const demoAccounts: DemoAccount[] = [
   { label: 'Admin (Principal Admin)', email: 'admin@example.com', password: 'admin123' },
 ]
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // Read DEMO_MODE on every request, not once at build time.
+  await connection()
+
   return <LoginForm demoAccounts={process.env.DEMO_MODE === 'true' ? demoAccounts : null} />
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { connection } from 'next/server'
 import { Inter } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
@@ -10,10 +11,10 @@ export const metadata: Metadata = {
   description: 'Student → Teacher → Destination → Admin chain-of-custody hall pass workflow',
 }
 
-// Read DEMO_MODE on every request, not once at build time.
-export const dynamic = 'force-dynamic'
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Read DEMO_MODE on every request, not once at build time.
+  await connection()
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body className={inter.className}>

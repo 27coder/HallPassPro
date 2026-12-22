@@ -10,12 +10,16 @@ A 4-role **chain-of-custody** hall pass workflow that eliminates students wander
 ## Setup
 
 1. `npm install`
-2. Copy `.env.example` to `.env.local` and set `DATABASE_URL` and `NEXTAUTH_SECRET`
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` and `NEXTAUTH_SECRET`. Use a database that only this app uses.
 3. `npx prisma db push`
-4. `npm run seed`
+4. Then one of:
+   - **Demo, fake data only:** set `DEMO_MODE`, `ALLOW_DEMO_SEED` and `DEMO_SEED_TARGET` (`user@host/database` from your `DATABASE_URL`), then `npm run seed`.
+   - **Real use:** leave those unset and run `node scripts/create-admin.js`.
 5. `npm run dev` (runs on http://localhost:3003)
 
 ## Demo Accounts
+
+These exist only after seeding. The login page lists them only when `DEMO_MODE` is `true`.
 
 - **Admin:** `admin@example.com` / `admin123`
 - **Teacher (Ms. Rivera):** `teacher@example.com` / `teacher123`

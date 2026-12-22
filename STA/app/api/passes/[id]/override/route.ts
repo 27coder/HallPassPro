@@ -1,29 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
+import { z } from 'zod'
+import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanText } from '@/lib/sanitize'
+import { isId, readJson, text } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
 
 const ALLOWED_STATUSES = ['approved', 'denied', 'recalled', 'returned'] as const
 
+const Body = z.object({ status: z.enum(ALLOWED_STATUSES, { error: 'Invalid override status' }), reason: text('Reason').nullish() })
+
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireWrite(req, 'admin')
+  if (error) return error
+  if (!isId(params.id)) return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const newStatus = body.status
-  if (!ALLOWED_STATUSES.includes(newStatus)) {
-    return NextResponse.json({ error: 'Invalid override status' }, { status: 400 })
-  }
 
   const reason = cleanText(body.reason, 250) || 'Admin override'
   const pass = await prisma.pass.findUnique({
@@ -36,25 +31,44 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
 
   const data: any = {
     status: newStatus,
-    overriddenById: session.user.id,
+    overriddenById: user.id,
     overrideReason: reason,
     overriddenAt: new Date(),
   }
 
-  if (newStatus === 'approved' && !pass.approvedAt) data.approvedAt = new Date()
-  if (newStatus === 'denied') data.deniedAt = new Date()
-  if (newStatus === 'returned') data.returnedAt = new Date()
-  if (newStatus === 'approved' || newStatus === 'recalled') data.returnedAt = null
+  if (newStatus === 'approved' && !pass.approvedAt) {
+    data.approvedAt = new Date()
+    data.approvedById = user.id
+  }
+  if (newStatus === 'denied') {
+    data.deniedAt = new Date()
+    data.deniedById = user.id
+  }
+  if (newStatus === 'returned') {
+    data.returnedAt = new Date()
+    data.returnedById = user.id
+  }
+  if (newStatus === 'approved' || newStatus === 'recalled') {
+    data.returnedAt = null
+    data.returnedById = null
+    data.closedAutomatically = false
+  }
 
-  const updated = await prisma.pass.update({
-    where: { id: params.id },
-    data,
-  })
+  let updated
+  try {
+    updated = await prisma.pass.update({ where: { id: params.id }, data })
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e
+    return NextResponse.json(
+      { error: `${pass.student.name} already has another open pass. Close that one first.` },
+      { status: 409 }
+    )
+  }
 
   await prisma.auditLog.create({
     data: {
       action: 'pass_override',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: pass.id,
       details: `Overrode ${pass.student.name}'s pass (${pass.status} → ${newStatus}): ${reason}`,
     },

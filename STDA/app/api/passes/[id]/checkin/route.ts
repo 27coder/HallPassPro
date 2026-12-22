@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { isId } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const session = await getServerSession(authOptions)
-  if (!session || (session.user.role !== 'destination' && session.user.role !== 'admin')) {
-    return NextResponse.json({ error: 'Only destination staff or admin can check in' }, { status: 403 })
-  }
+  const { user, error } = await requireWrite(req, 'destination', 'admin')
+  if (error) return error
+  if (!isId(params.id)) return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
 
   const pass = await prisma.pass.findUnique({
     where: { id: params.id },
@@ -18,7 +17,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     return NextResponse.json({ error: 'Student is not currently in transit to this destination' }, { status: 400 })
   }
 
-  if (session.user.role === 'destination' && pass.destinationId !== session.user.destinationId) {
+  if (user.role === 'destination' && pass.destinationId !== user.destinationId) {
     return NextResponse.json({ error: 'Pass is for a different destination' }, { status: 403 })
   }
 
@@ -30,7 +29,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   await prisma.auditLog.create({
     data: {
       action: 'dest_checkin',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: pass.id,
       details: `${pass.student.name} checked in at ${pass.destination.name}`,
     },

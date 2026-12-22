@@ -1,26 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { cleanText } from '@/lib/sanitize'
+import { futureDate, id, readJson, text } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
+
+const Body = z.object({
+  studentId: id('Please choose a student'),
+  isOnHold: z.boolean({ error: 'isOnHold must be true or false' }),
+  reason: text('Reason').nullish(),
+  holdUntil: futureDate('The end of the hold'),
+})
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireWrite(req, 'admin')
+  if (error) return error
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const { studentId, isOnHold, reason, holdUntil } = body
-  if (!studentId || typeof isOnHold !== 'boolean') {
-    return NextResponse.json({ error: 'studentId and isOnHold are required' }, { status: 400 })
-  }
 
   const student = await prisma.student.findUnique({ where: { id: studentId } })
   if (!student) {
@@ -28,8 +27,6 @@ export async function POST(req: NextRequest) {
   }
 
   const cleanedReason = cleanText(reason, 250) || null
-  const parsedUntil = holdUntil ? new Date(holdUntil) : null
-  const validUntil = parsedUntil && !Number.isNaN(parsedUntil.getTime()) ? parsedUntil : null
 
   const updated = await prisma.student.update({
     where: { id: studentId },
@@ -38,8 +35,8 @@ export async function POST(req: NextRequest) {
           isOnHold: true,
           holdReason: cleanedReason || 'Administrative hold',
           holdAt: new Date(),
-          holdUntil: validUntil,
-          holdById: session.user.id,
+          holdUntil: holdUntil ?? null,
+          holdById: user.id,
         }
       : {
           isOnHold: false,
@@ -53,7 +50,7 @@ export async function POST(req: NextRequest) {
   await prisma.auditLog.create({
     data: {
       action: isOnHold ? 'hold_placed' : 'hold_lifted',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: student.id,
       details: isOnHold
         ? `Placed ${student.name} on hold: ${cleanedReason || 'Administrative hold'}`

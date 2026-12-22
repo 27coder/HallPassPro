@@ -1,6 +1,13 @@
 import CredentialsProvider from 'next-auth/providers/credentials'
-import { prisma } from './db'
-import bcrypt from 'bcryptjs'
+import { logIn } from './security/login'
+import { BUSY, waitCode } from './security/login-message'
+
+// Kept in the session, so a login from one app never works in another,
+// even if they were given the same NEXTAUTH_SECRET by mistake.
+const APP = 'TA'
+
+// 12 hours
+export const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
 
 export const authOptions = {
   providers: [
@@ -10,43 +17,37 @@ export const authOptions = {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
+        if (!credentials?.email || !credentials?.password) return null
+
+        // Vercel sets this header itself, so a visitor can't fake it there.
+        const ip = String(req.headers?.['x-forwarded-for'] ?? '').split(',')[0].trim() || null
+        let result
         try {
-          if (!credentials?.email || !credentials?.password) return null
-
-          const email = credentials.email.trim().toLowerCase()
-          const user = await prisma.user.findUnique({ where: { email } })
-          if (!user) return null
-
-          // TA strictly permits only teacher & admin accounts
-          if (user.role !== 'teacher' && user.role !== 'admin') return null
-
-          const isPasswordValid = await bcrypt.compare(credentials.password, user.password)
-          if (!isPasswordValid) return null
-
-          return { id: user.id, name: user.name, email: user.email, role: user.role }
-        } catch (error) {
-          console.error('Auth error:', error)
-          return null
+          result = await logIn(credentials.email, credentials.password, ip)
+        } catch {
+          // Never log the error itself: it can contain the email.
+          console.error('Login failed: the database did not answer')
+          throw new Error(BUSY)
         }
+        if (result.status === 'wait') throw new Error(waitCode(result.minutes))
+        return result.status === 'ok' ? result.user : null
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user }: { token: any; user: any }) {
-      if (user) {
-        token.role = user.role
-        token.id = user.id
-      }
-      return token
+    // Store only what lib/session.ts needs to look the user up.
+    async jwt({ token, user }: { token: any; user?: any }) {
+      if (user) return { app: APP, id: user.id, tokenVersion: user.tokenVersion, loginAt: Date.now() }
+      if (token.app !== APP) return {}
+      return { app: APP, id: token.id, tokenVersion: token.tokenVersion, loginAt: token.loginAt }
     },
     async session({ session, token }: { session: any; token: any }) {
-      if (token?.role) session.user.role = token.role
-      if (token?.id) session.user.id = token.id
+      session.user = { id: token.id, tokenVersion: token.tokenVersion, loginAt: token.loginAt }
       return session
     },
   },
   pages: { signIn: '/login' },
   secret: process.env.NEXTAUTH_SECRET,
-  session: { strategy: 'jwt' as const },
+  session: { strategy: 'jwt' as const, maxAge: SESSION_MAX_AGE_SECONDS },
 }

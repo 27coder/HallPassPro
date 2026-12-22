@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { loginMessage } from '@/lib/security/login-message'
 
 export type DemoAccount = {
   label: string
@@ -42,7 +43,7 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
     if (result?.ok) {
       router.push('/dashboard')
     } else {
-      setError('Invalid email or password.')
+      setError(loginMessage(result?.error))
     }
   }
 
@@ -66,6 +67,7 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
             <label className="label-text">Staff Email</label>
             <input
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="input-field"
@@ -77,6 +79,7 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
             <label className="label-text">Password</label>
             <input
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="input-field"

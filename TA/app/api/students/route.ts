@@ -1,19 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
+import { z } from 'zod'
+import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanText, isActiveHold } from '@/lib/sanitize'
+import { id, readJson, text } from '@/lib/security/input'
+import { requireRole, requireWrite } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-  if (session.user.role !== 'teacher' && session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('teacher', 'admin')
+  if (error) return error
 
-  const where = session.user.role === 'teacher' ? { teacherId: session.user.id } : {}
+  const where = user.role === 'teacher' ? { teacherId: user.id } : {}
   const students = await prisma.student.findMany({
     where,
     orderBy: { name: 'asc' },
@@ -37,18 +33,19 @@ export async function GET() {
   )
 }
 
-export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+const Body = z.object({
+  name: text('Name'),
+  studentNumber: text('Student ID'),
+  grade: text('Grade').nullish(),
+  teacherId: id('That teacher is not valid').nullish(),
+})
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+export async function POST(req: NextRequest) {
+  const { user, error } = await requireWrite(req, 'admin')
+  if (error) return error
+
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const name = cleanText(body.name, 80)
   const studentNumber = cleanText(body.studentNumber, 30)
@@ -56,6 +53,13 @@ export async function POST(req: NextRequest) {
 
   if (!name || !studentNumber) {
     return NextResponse.json({ error: 'Name and Student ID are required' }, { status: 400 })
+  }
+
+  if (body.teacherId) {
+    const teacher = await prisma.user.findUnique({ where: { id: body.teacherId }, select: { role: true } })
+    if (teacher?.role !== 'teacher') {
+      return NextResponse.json({ error: 'Teacher not found' }, { status: 404 })
+    }
   }
 
   try {
@@ -68,7 +72,8 @@ export async function POST(req: NextRequest) {
       },
     })
     return NextResponse.json(student, { status: 201 })
-  } catch {
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e
     return NextResponse.json({ error: 'Student ID already exists' }, { status: 409 })
   }
 }

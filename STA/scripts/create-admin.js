@@ -36,9 +36,10 @@ async function main() {
 
     const password = crypto.randomBytes(18).toString('base64url')
     await prisma.user.create({
-      data: { name, email, password: await bcrypt.hash(password, 12), role: 'admin' },
+      data: { name, email, password: await bcrypt.hash(password, 12), role: 'admin', mustChangePassword: true },
     })
     console.log(`Admin created. Password (shown only once): ${password}`)
+    console.log('It has to be changed at the first login.')
   } finally {
     rl.close()
   }

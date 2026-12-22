@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
+import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanText } from '@/lib/sanitize'
+import { requireRole } from '@/lib/session'
 
 const ALLOWED = ['in_transit_out', 'at_destination', 'returning', 'returned', 'denied', 'recalled'] as const
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('admin')
+  if (error) return error
 
   let body: any
   try {
@@ -32,23 +29,43 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   const now = new Date()
   const data: any = {
     status: newStatus,
-    overriddenById: session.user.id,
+    overriddenById: user.id,
     overrideReason: reason,
     overriddenAt: now,
   }
-  if (newStatus === 'in_transit_out' && !pass.approvedAt) data.approvedAt = now
+  if (newStatus === 'in_transit_out' && !pass.approvedAt) {
+    data.approvedAt = now
+    data.approvedById = user.id
+  }
   if (newStatus === 'at_destination' && !pass.arrivedAt) data.arrivedAt = now
   if (newStatus === 'returning' && !pass.departedDestAt) data.departedDestAt = now
-  if (newStatus === 'returned') data.returnedAt = now
-  else if (newStatus !== 'denied') data.returnedAt = null
-  if (newStatus === 'denied') data.deniedAt = now
+  if (newStatus === 'denied') {
+    data.deniedAt = now
+    data.deniedById = user.id
+  } else if (newStatus === 'returned') {
+    data.returnedAt = now
+    data.returnedById = user.id
+  } else {
+    data.returnedAt = null
+    data.returnedById = null
+    data.closedAutomatically = false
+  }
 
-  const updated = await prisma.pass.update({ where: { id: params.id }, data })
+  let updated
+  try {
+    updated = await prisma.pass.update({ where: { id: params.id }, data })
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e
+    return NextResponse.json(
+      { error: `${pass.student.name} already has another open pass. Close that one first.` },
+      { status: 409 }
+    )
+  }
 
   await prisma.auditLog.create({
     data: {
       action: 'pass_override',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: pass.id,
       details: `Overrode ${pass.student.name}'s pass (${pass.status} → ${newStatus}): ${reason}`,
     },

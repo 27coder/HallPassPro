@@ -7,56 +7,102 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum Role {
+  student
+  teacher
+  admin
+}
+
+enum PassStatus {
+  pending
+  approved
+  denied
+  returned
+  recalled
+}
+
 model User {
-  id               String     @id @default(cuid())
-  name             String
-  email            String     @unique
-  password         String
-  role             String     // "student" | "teacher" | "admin"
-  grade            String?
-  room             String?
-  teacherId        String?
-  teacher          User?      @relation("TeacherStudents", fields: [teacherId], references: [id])
-  students         User[]     @relation("TeacherStudents")
-  isOnHold         Boolean    @default(false)
-  holdReason       String?
-  holdAt           DateTime?
-  holdUntil        DateTime?
-  holdById         String?
-  holdBy           User?      @relation("HoldIssuer", fields: [holdById], references: [id])
-  issuedHolds      User[]     @relation("HoldIssuer")
-  passes           Pass[]
-  approvedPasses   Pass[]     @relation("PassApprover")
-  overriddenPasses Pass[]     @relation("PassOverrider")
-  auditLogs        AuditLog[]
+  id                 String     @id @default(cuid())
+  name               String
+  email              String     @unique
+  password           String
+  role               Role
+  grade              String?
+  room               String?
+  teacherId          String?
+  teacher            User?      @relation("TeacherStudents", fields: [teacherId], references: [id])
+  students           User[]     @relation("TeacherStudents")
+  isOnHold           Boolean    @default(false)
+  holdReason         String?
+  holdAt             DateTime?
+  holdUntil          DateTime?
+  holdById           String?
+  holdBy             User?      @relation("HoldIssuer", fields: [holdById], references: [id])
+  issuedHolds        User[]     @relation("HoldIssuer")
+  passes             Pass[]
+  approvedPasses     Pass[]     @relation("PassApprover")
+  overriddenPasses   Pass[]     @relation("PassOverrider")
+  auditLogs          AuditLog[]
+  returnedByMe       Pass[]     @relation("PassReturner")
+  approvedByMe       Pass[]     @relation("PassApprovedBy")
+  deniedByMe         Pass[]     @relation("PassDenier")
+  active             Boolean    @default(true) // false refuses the user on their next request
+  tokenVersion       Int        @default(0) // raise it to end every login this user has
+  mustChangePassword Boolean    @default(false)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
 }
 
 model Pass {
-  id             String    @id @default(cuid())
-  studentId      String
-  student        User      @relation(fields: [studentId], references: [id])
-  teacherId      String?
-  teacher        User?     @relation("PassApprover", fields: [teacherId], references: [id])
-  fromRoom       String
-  to             String
-  notes          String?
-  status         String    @default("pending") // "pending" | "approved" | "denied" | "returned" | "recalled"
-  createdAt      DateTime  @default(now())
-  approvedAt     DateTime?
-  deniedAt       DateTime?
-  returnedAt     DateTime?
-  overriddenById String?
-  overriddenBy   User?     @relation("PassOverrider", fields: [overriddenById], references: [id])
-  overrideReason String?
-  overriddenAt   DateTime?
+  id                  String     @id @default(cuid())
+  studentId           String
+  student             User       @relation(fields: [studentId], references: [id])
+  teacherId           String?
+  teacher             User?      @relation("PassApprover", fields: [teacherId], references: [id])
+  fromRoom            String
+  to                  String
+  notes               String?
+  status              PassStatus @default(pending)
+  createdAt           DateTime   @default(now())
+  approvedAt          DateTime?
+  deniedAt            DateTime?
+  returnedAt          DateTime?
+  overriddenById      String?
+  overriddenBy        User?      @relation("PassOverrider", fields: [overriddenById], references: [id])
+  overrideReason      String?
+  overriddenAt        DateTime?
+  returnedById        String?
+  returnedBy          User?      @relation("PassReturner", fields: [returnedById], references: [id])
+  approvedById        String?
+  approvedBy          User?      @relation("PassApprovedBy", fields: [approvedById], references: [id])
+  deniedById          String?
+  deniedBy            User?      @relation("PassDenier", fields: [deniedById], references: [id])
+  updatedAt           DateTime   @updatedAt
+  closedAutomatically Boolean    @default(false) // left open on an earlier day, return never confirmed
+
+  // One open pass per student is enforced by the partial unique index
+  // "Pass_one_open_per_student", written by hand in the first migration.
+  // Prisma cannot describe it here. If migrate wants to drop it, say no.
+
+  @@index([studentId, status])
+  @@index([teacherId, status])
+  @@index([createdAt])
 }
 
 model AuditLog {
   id        String   @id @default(cuid())
-  action    String   // "hold_placed" | "hold_lifted" | "pass_override" | "pass_approved" | "pass_denied" | "pass_returned" | "pass_recalled"
+  action    String // "hold_placed" | "hold_lifted" | "pass_override" | "pass_approved" | "pass_denied" | "pass_returned" | "pass_recalled"
   actorId   String
   actor     User     @relation(fields: [actorId], references: [id])
   targetId  String?
   details   String
   createdAt DateTime @default(now())
+}
+
+// Failed logins per email. No link to User, so unknown emails count too.
+model LoginAttempt {
+  email       String    @id
+  failures    Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
 }

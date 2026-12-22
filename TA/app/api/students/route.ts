@@ -1,19 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { cleanText, isActiveHold } from '@/lib/sanitize'
+import { requireRole } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-  if (session.user.role !== 'teacher' && session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('teacher', 'admin')
+  if (error) return error
 
-  const where = session.user.role === 'teacher' ? { teacherId: session.user.id } : {}
+  const where = user.role === 'teacher' ? { teacherId: user.id } : {}
   const students = await prisma.student.findMany({
     where,
     orderBy: { name: 'asc' },
@@ -38,10 +32,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('admin')
+  if (error) return error
 
   let body: any
   try {

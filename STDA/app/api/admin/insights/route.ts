@@ -1,14 +1,11 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { isActiveHold } from '@/lib/sanitize'
+import { requireRole } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('admin')
+  if (error) return error
 
   const [passes, students, destinations, auditLogs] = await Promise.all([
     prisma.pass.findMany({

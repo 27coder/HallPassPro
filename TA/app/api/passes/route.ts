@@ -1,14 +1,12 @@
+import { PassStatus } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
+import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanRoom, cleanText, isActiveHold, validateText } from '@/lib/sanitize'
+import { requireRole, requireUser } from '@/lib/session'
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || (session.user.role !== 'teacher' && session.user.role !== 'admin')) {
-    return NextResponse.json({ error: 'Only teachers or admins can issue passes' }, { status: 401 })
-  }
+  const { user, error } = await requireRole('teacher', 'admin')
+  if (error) return error
 
   let body: any
   try {
@@ -34,13 +32,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Student not found' }, { status: 404 })
   }
 
-  if (session.user.role === 'teacher' && student.teacherId !== session.user.id) {
+  if (user.role === 'teacher' && student.teacherId !== user.id) {
     return NextResponse.json({ error: 'You can only issue passes for students on your roster' }, { status: 403 })
   }
 
   const holdActive = isActiveHold(student)
   if (holdActive) {
-    if (session.user.role !== 'admin' || !bypassHold) {
+    if (user.role !== 'admin' || !bypassHold) {
       return NextResponse.json(
         {
           error: `${student.name} is on an admin hold${student.holdReason ? `: ${student.holdReason}` : ''}.`,
@@ -62,28 +60,35 @@ export async function POST(req: NextRequest) {
   }
 
   const duration = Math.min(60, Math.max(2, Number(maxDurationMin) || 10))
-  const isOverride = holdActive && session.user.role === 'admin' && Boolean(bypassHold)
+  const isOverride = holdActive && user.role === 'admin' && Boolean(bypassHold)
   const cleanedOverrideReason = isOverride ? cleanText(overrideReason, 250) || 'Admin hold override' : null
 
-  const pass = await prisma.pass.create({
-    data: {
-      studentId: student.id,
-      teacherId: session.user.id,
-      fromRoom: cleanRoom(fromRoom, 30),
-      to: cleanRoom(to, 40),
-      notes: notes ? cleanText(notes, 300) : null,
-      maxDurationMin: duration,
-      status: 'active',
-      overriddenById: isOverride ? session.user.id : null,
-      overrideReason: cleanedOverrideReason,
-      overriddenAt: isOverride ? new Date() : null,
-    },
-  })
+  let pass
+  try {
+    pass = await prisma.pass.create({
+      data: {
+        studentId: student.id,
+        teacherId: user.id,
+        fromRoom: cleanRoom(fromRoom, 30),
+        to: cleanRoom(to, 40),
+        notes: notes ? cleanText(notes, 300) : null,
+        maxDurationMin: duration,
+        status: 'active',
+        overriddenById: isOverride ? user.id : null,
+        overrideReason: cleanedOverrideReason,
+        overriddenAt: isOverride ? new Date() : null,
+      },
+    })
+  } catch (e) {
+    // Two requests at once: the database lets only one through.
+    if (!isUniqueViolation(e)) throw e
+    return NextResponse.json({ error: `${student.name} already has an active pass.` }, { status: 409 })
+  }
 
   await prisma.auditLog.create({
     data: {
       action: isOverride ? 'pass_override' : 'pass_issued',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: pass.id,
       details: isOverride
         ? `Issued override pass for ${student.name} (bypassed hold): ${cleanedOverrideReason}`
@@ -95,21 +100,22 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const { user, error } = await requireUser()
+  if (error) return error
 
   const { searchParams } = new URL(req.url)
   const status = searchParams.get('status')
+  if (status && !Object.values<string>(PassStatus).includes(status)) {
+    return NextResponse.json({ error: 'Unknown status' }, { status: 400 })
+  }
 
   const where: any = {}
-  if (session.user.role === 'teacher') {
+  if (user.role === 'teacher') {
     where.OR = [
-      { teacherId: session.user.id },
-      { student: { teacherId: session.user.id } },
+      { teacherId: user.id },
+      { student: { teacherId: user.id } },
     ]
-  } else if (session.user.role !== 'admin') {
+  } else if (user.role !== 'admin') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

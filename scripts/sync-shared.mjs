@@ -43,6 +43,7 @@ const ALL_APPS = [
   'app/api/students',
   'scripts',
   'tests',
+  'types',
   'eslint.config.mjs',
   'proxy.ts',
   'next.config.ts',

@@ -13,7 +13,7 @@ const matches = (pass: PassView, q: string) =>
 export default function Passes({ passes, refresh }: { passes: PassView[]; refresh: () => void }) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<ShownStatus | ''>('')
-  const [selected, setSelected] = useState<PassView | null>(null)
+  const [selected, setSelected] = useState<{ pass: PassView; isOlder: boolean } | null>(null)
   const [version, setVersion] = useState(0)
 
   const q = search.trim()
@@ -50,7 +50,7 @@ export default function Passes({ passes, refresh }: { passes: PassView[]; refres
       </div>
 
       {shown.length > 0 ? (
-        <Table passes={shown} onOverride={setSelected} time={timeOfDay} />
+        <Table passes={shown} onOverride={(pass) => setSelected({ pass, isOlder: false })} time={timeOfDay} />
       ) : (
         <p className="text-gray-500 text-center py-6">No passes today{filter && ' that match'}.</p>
       )}
@@ -59,18 +59,18 @@ export default function Passes({ passes, refresh }: { passes: PassView[]; refres
         {(older) => (
           <>
             <h3 className="text-lg font-bold text-gray-800 mt-8 mb-3">Before Today</h3>
-            <Table passes={older} onOverride={setSelected} time={dateAndTime} />
+            <Table passes={older} onOverride={(pass) => setSelected({ pass, isOlder: true })} time={dateAndTime} />
           </>
         )}
       </OlderPasses>
 
       {selected && (
         <Override
-          pass={selected}
+          pass={selected.pass}
           onClose={() => setSelected(null)}
           onDone={() => {
-            // An older pass was changed, so load that list again.
-            if (!passes.some((pass) => pass.id === selected.id)) setVersion(version + 1)
+            // The older list doesn't refresh itself. Start it again to show the change.
+            if (selected.isOlder) setVersion(version + 1)
             setSelected(null)
             refresh()
           }}

@@ -26,6 +26,14 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
   }
 
+  // A recall is only cleared by staff, who can see that the student is back
+  if (session.user.role === 'student' && pass.status === 'recalled') {
+    return NextResponse.json(
+      { error: 'This pass was recalled. A teacher or admin must confirm your return.' },
+      { status: 403 }
+    )
+  }
+
   if (session.user.role === 'teacher') {
     if (pass.student.teacherId !== session.user.id && pass.teacherId !== session.user.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })

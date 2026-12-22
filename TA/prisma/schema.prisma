@@ -1,0 +1,69 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Only Teachers and Admins have login accounts in TA.
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  password         String
+  role             String     // "teacher" | "admin"
+  room             String?
+  roster           Student[]  @relation("TeacherRoster")
+  issuedHolds      Student[]  @relation("HoldIssuer")
+  issuedPasses     Pass[]     @relation("PassIssuer")
+  overriddenPasses Pass[]     @relation("PassOverrider")
+  auditLogs        AuditLog[]
+}
+
+// Students are managed roster records — they do not log in or create passes.
+model Student {
+  id            String    @id @default(cuid())
+  name          String
+  studentNumber String    @unique
+  grade         String?
+  teacherId     String?
+  teacher       User?     @relation("TeacherRoster", fields: [teacherId], references: [id])
+  isOnHold      Boolean   @default(false)
+  holdReason    String?
+  holdAt        DateTime?
+  holdUntil     DateTime?
+  holdById      String?
+  holdBy        User?     @relation("HoldIssuer", fields: [holdById], references: [id])
+  passes        Pass[]
+}
+
+model Pass {
+  id             String    @id @default(cuid())
+  studentId      String
+  student        Student   @relation(fields: [studentId], references: [id])
+  teacherId      String
+  teacher        User      @relation("PassIssuer", fields: [teacherId], references: [id])
+  fromRoom       String
+  to             String
+  notes          String?
+  maxDurationMin Int       @default(10)
+  status         String    @default("active") // "active" | "returned" | "revoked" | "recalled"
+  issuedAt       DateTime  @default(now())
+  returnedAt     DateTime?
+  overriddenById String?
+  overriddenBy   User?     @relation("PassOverrider", fields: [overriddenById], references: [id])
+  overrideReason String?
+  overriddenAt   DateTime?
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id])
+  targetId  String?
+  details   String
+  createdAt DateTime @default(now())
+}

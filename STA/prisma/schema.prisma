@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  password         String
+  role             String     // "student" | "teacher" | "admin"
+  grade            String?
+  room             String?
+  teacherId        String?
+  teacher          User?      @relation("TeacherStudents", fields: [teacherId], references: [id])
+  students         User[]     @relation("TeacherStudents")
+  isOnHold         Boolean    @default(false)
+  holdReason       String?
+  holdAt           DateTime?
+  holdUntil        DateTime?
+  holdById         String?
+  holdBy           User?      @relation("HoldIssuer", fields: [holdById], references: [id])
+  issuedHolds      User[]     @relation("HoldIssuer")
+  passes           Pass[]
+  approvedPasses   Pass[]     @relation("PassApprover")
+  overriddenPasses Pass[]     @relation("PassOverrider")
+  auditLogs        AuditLog[]
+}
+
+model Pass {
+  id             String    @id @default(cuid())
+  studentId      String
+  student        User      @relation(fields: [studentId], references: [id])
+  teacherId      String?
+  teacher        User?     @relation("PassApprover", fields: [teacherId], references: [id])
+  fromRoom       String
+  to             String
+  notes          String?
+  status         String    @default("pending") // "pending" | "approved" | "denied" | "returned" | "recalled"
+  createdAt      DateTime  @default(now())
+  approvedAt     DateTime?
+  deniedAt       DateTime?
+  returnedAt     DateTime?
+  overriddenById String?
+  overriddenBy   User?     @relation("PassOverrider", fields: [overriddenById], references: [id])
+  overrideReason String?
+  overriddenAt   DateTime?
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String   // "hold_placed" | "hold_lifted" | "pass_override" | "pass_approved" | "pass_denied" | "pass_returned" | "pass_recalled"
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id])
+  targetId  String?
+  details   String
+  createdAt DateTime @default(now())
+}

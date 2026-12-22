@@ -50,3 +50,4 @@
 **/components/PassHistory.tsx text eol=lf
 **/components/FindStudent.tsx text eol=lf
 **/components/student.tsx text eol=lf
+**/types/** text eol=lf

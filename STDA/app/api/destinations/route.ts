@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { z } from 'zod'
 import { prisma } from '@/lib/db'
+import { id, readJson } from '@/lib/security/input'
+import { requireUser, requireWrite } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { user, error } = await requireUser()
+  if (error) return error
 
   const destinations = await prisma.destination.findMany({
     orderBy: { name: 'asc' },
@@ -32,26 +33,30 @@ export async function GET() {
   )
 }
 
+const Body = z.object({
+  destinationId: id('Please choose a destination').nullish(),
+  isOpen: z.boolean({ error: 'isOpen must be true or false' }).nullish(),
+  capacity: z.number({ error: 'Capacity must be a number' }).nullish(),
+})
+
 export async function PUT(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || (session.user.role !== 'destination' && session.user.role !== 'admin')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
+  const { user, error } = await requireWrite(req, 'destination', 'admin')
+  if (error) return error
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
-  const destId = session.user.role === 'destination' ? session.user.destinationId : body.destinationId
+  const destId = user.role === 'destination' ? user.destinationId : body.destinationId
   if (!destId) return NextResponse.json({ error: 'Destination ID required' }, { status: 400 })
 
   const data: any = {}
   if (typeof body.isOpen === 'boolean') data.isOpen = body.isOpen
-  if (typeof body.capacity === 'number' && session.user.role === 'admin') {
+  if (typeof body.capacity === 'number' && user.role === 'admin') {
     data.capacity = Math.max(1, Math.min(30, Math.floor(body.capacity)))
+  }
+
+  if (!(await prisma.destination.findUnique({ where: { id: destId }, select: { id: true } }))) {
+    return NextResponse.json({ error: 'Destination not found' }, { status: 404 })
   }
 
   const updated = await prisma.destination.update({ where: { id: destId }, data })

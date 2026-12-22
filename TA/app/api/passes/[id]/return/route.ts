@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { isId } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const session = await getServerSession(authOptions)
-  if (!session || (session.user.role !== 'teacher' && session.user.role !== 'admin')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const { user, error } = await requireWrite(req, 'teacher', 'admin')
+  if (error) return error
+  if (!isId(params.id)) return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
 
   const pass = await prisma.pass.findUnique({
     where: { id: params.id },
@@ -18,19 +17,19 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     return NextResponse.json({ error: 'Pass is not active' }, { status: 400 })
   }
 
-  if (session.user.role === 'teacher' && pass.teacherId !== session.user.id && pass.student.teacherId !== session.user.id) {
+  if (user.role === 'teacher' && pass.teacherId !== user.id && pass.student.teacherId !== user.id) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
   }
 
   await prisma.pass.update({
     where: { id: params.id },
-    data: { status: 'returned', returnedAt: new Date() },
+    data: { status: 'returned', returnedAt: new Date(), returnedById: user.id },
   })
 
   await prisma.auditLog.create({
     data: {
       action: 'pass_returned',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: pass.id,
       details: `Marked ${pass.student.name} returned from ${pass.to}`,
     },

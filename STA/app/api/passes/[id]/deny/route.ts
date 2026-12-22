@@ -1,17 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { isId } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const session = await getServerSession(authOptions)
-  if (!session || (session.user.role !== 'teacher' && session.user.role !== 'admin')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const { user, error } = await requireWrite(req, 'teacher', 'admin')
+  if (error) return error
 
   const id = params.id
-  if (!id || id.length < 4) {
+  if (!isId(id)) {
     return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
   }
 
@@ -23,21 +21,26 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     return NextResponse.json({ error: 'Pass is not pending' }, { status: 400 })
   }
 
-  if (session.user.role === 'teacher') {
-    if (pass.student.teacherId !== session.user.id && pass.teacherId !== session.user.id) {
+  if (user.role === 'teacher') {
+    if (pass.student.teacherId !== user.id && pass.teacherId !== user.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
     }
   }
 
   await prisma.pass.update({
     where: { id },
-    data: { status: 'denied', deniedAt: new Date(), teacherId: pass.teacherId ?? session.user.id },
+    data: {
+      status: 'denied',
+      deniedAt: new Date(),
+      deniedById: user.id,
+      teacherId: pass.teacherId ?? user.id,
+    },
   })
 
   await prisma.auditLog.create({
     data: {
       action: 'pass_denied',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: id,
       details: `Denied pass for ${pass.student.name} (Room ${pass.fromRoom} → ${pass.to})`,
     },

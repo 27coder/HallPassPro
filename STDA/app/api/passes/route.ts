@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
+import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanRoom, cleanText, isActiveHold } from '@/lib/sanitize'
+import { requireRole, requireUser } from '@/lib/session'
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'student') {
-    return NextResponse.json({ error: 'Only students can request passes' }, { status: 401 })
-  }
+  const { user, error } = await requireRole('student')
+  if (error) return error
 
   let body: any
   try {
@@ -25,7 +22,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'From Room and Destination are required' }, { status: 400 })
   }
 
-  const student = await prisma.user.findUnique({ where: { id: session.user.id } })
+  const student = await prisma.user.findUnique({ where: { id: user.id } })
   if (!student || student.role !== 'student') {
     return NextResponse.json({ error: 'Invalid student' }, { status: 400 })
   }
@@ -67,35 +64,42 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const pass = await prisma.pass.create({
-    data: {
-      studentId: student.id,
-      teacherId: student.teacherId ?? undefined,
-      destinationId: destination.id,
-      fromRoom,
-      notes,
-      status: 'pending',
-    },
-  })
+  let pass
+  try {
+    pass = await prisma.pass.create({
+      data: {
+        studentId: student.id,
+        teacherId: student.teacherId ?? undefined,
+        destinationId: destination.id,
+        fromRoom,
+        notes,
+        status: 'pending',
+      },
+    })
+  } catch (e) {
+    // Two requests at once: the database lets only one through.
+    if (!isUniqueViolation(e)) throw e
+    return NextResponse.json({ error: 'You already have an active pass in progress.' }, { status: 409 })
+  }
 
   return NextResponse.json({ message: 'Pass requested', id: pass.id }, { status: 201 })
 }
 
 export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { user, error } = await requireUser()
+  if (error) return error
 
   const where: any = {}
-  if (session.user.role === 'student') {
-    where.studentId = session.user.id
-  } else if (session.user.role === 'teacher') {
-    const students = await prisma.user.findMany({ where: { teacherId: session.user.id }, select: { id: true } })
-    where.OR = [{ studentId: { in: students.map((s) => s.id) } }, { teacherId: session.user.id }]
-  } else if (session.user.role === 'destination') {
-    if (!session.user.destinationId) return NextResponse.json([])
-    where.destinationId = session.user.destinationId
+  if (user.role === 'student') {
+    where.studentId = user.id
+  } else if (user.role === 'teacher') {
+    const students = await prisma.user.findMany({ where: { teacherId: user.id }, select: { id: true } })
+    where.OR = [{ studentId: { in: students.map((s) => s.id) } }, { teacherId: user.id }]
+  } else if (user.role === 'destination') {
+    if (!user.destinationId) return NextResponse.json([])
+    where.destinationId = user.destinationId
     where.status = { in: ['in_transit_out', 'at_destination', 'returning', 'returned', 'recalled'] }
-  } else if (session.user.role !== 'admin') {
+  } else if (user.role !== 'admin') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

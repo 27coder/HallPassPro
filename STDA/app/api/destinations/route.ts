@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { requireRole, requireUser } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { user, error } = await requireUser()
+  if (error) return error
 
   const destinations = await prisma.destination.findMany({
     orderBy: { name: 'asc' },
@@ -33,10 +32,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || (session.user.role !== 'destination' && session.user.role !== 'admin')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('destination', 'admin')
+  if (error) return error
 
   let body: any
   try {
@@ -45,12 +42,12 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const destId = session.user.role === 'destination' ? session.user.destinationId : body.destinationId
+  const destId = user.role === 'destination' ? user.destinationId : body.destinationId
   if (!destId) return NextResponse.json({ error: 'Destination ID required' }, { status: 400 })
 
   const data: any = {}
   if (typeof body.isOpen === 'boolean') data.isOpen = body.isOpen
-  if (typeof body.capacity === 'number' && session.user.role === 'admin') {
+  if (typeof body.capacity === 'number' && user.role === 'admin') {
     data.capacity = Math.max(1, Math.min(30, Math.floor(body.capacity)))
   }
 

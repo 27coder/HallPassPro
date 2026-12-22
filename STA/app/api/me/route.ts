@@ -1,17 +1,14 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { isActiveHold } from '@/lib/sanitize'
+import { requireUser } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const { user, error } = await requireUser()
+  if (error) return error
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
+  const profile = await prisma.user.findUnique({
+    where: { id: user.id },
     select: {
       id: true,
       name: true,
@@ -27,12 +24,12 @@ export async function GET() {
     },
   })
 
-  if (!user) {
+  if (!profile) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 })
   }
 
   return NextResponse.json({
-    ...user,
-    activeHold: isActiveHold(user),
+    ...profile,
+    activeHold: isActiveHold(profile),
   })
 }

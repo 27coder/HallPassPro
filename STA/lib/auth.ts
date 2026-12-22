@@ -2,6 +2,9 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import { prisma } from './db'
 import bcrypt from 'bcryptjs'
 
+// 12 hours
+export const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
+
 export const authOptions = {
   providers: [
     CredentialsProvider({
@@ -20,8 +23,9 @@ export const authOptions = {
 
           const isPasswordValid = await bcrypt.compare(credentials.password, user.password)
           if (!isPasswordValid) return null
+          if (!user.active) return null
 
-          return { id: user.id, name: user.name, email: user.email, role: user.role }
+          return { id: user.id, tokenVersion: user.tokenVersion }
         } catch (error) {
           console.error('Auth error:', error)
           return null
@@ -30,20 +34,17 @@ export const authOptions = {
     }),
   ],
   callbacks: {
-    async jwt({ token, user }: { token: any; user: any }) {
-      if (user) {
-        token.role = user.role
-        token.id = user.id
-      }
-      return token
+    // Store only what lib/session.ts needs to look the user up.
+    async jwt({ token, user }: { token: any; user?: any }) {
+      if (user) return { id: user.id, tokenVersion: user.tokenVersion, loginAt: Date.now() }
+      return { id: token.id, tokenVersion: token.tokenVersion, loginAt: token.loginAt }
     },
     async session({ session, token }: { session: any; token: any }) {
-      if (token?.role) session.user.role = token.role
-      if (token?.id) session.user.id = token.id
+      session.user = { id: token.id, tokenVersion: token.tokenVersion, loginAt: token.loginAt }
       return session
     },
   },
   pages: { signIn: '/login' },
   secret: process.env.NEXTAUTH_SECRET,
-  session: { strategy: 'jwt' as const },
+  session: { strategy: 'jwt' as const, maxAge: SESSION_MAX_AGE_SECONDS },
 }

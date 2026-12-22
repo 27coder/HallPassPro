@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { cleanText, isActiveHold } from '@/lib/sanitize'
+import { requireRole } from '@/lib/session'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('admin')
+  if (error) return error
 
   const students = await prisma.user.findMany({
     where: { role: 'student' },
@@ -37,10 +34,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session || session.user.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const { user, error } = await requireRole('admin')
+  if (error) return error
 
   let body: any
   try {
@@ -71,7 +66,7 @@ export async function POST(req: NextRequest) {
           holdReason: cleanedReason || 'Administrative hold',
           holdAt: new Date(),
           holdUntil: validUntil,
-          holdById: session.user.id,
+          holdById: user.id,
         }
       : {
           isOnHold: false,
@@ -85,7 +80,7 @@ export async function POST(req: NextRequest) {
   await prisma.auditLog.create({
     data: {
       action: isOnHold ? 'hold_placed' : 'hold_lifted',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: student.id,
       details: isOnHold
         ? `Placed ${student.name} on hold: ${cleanedReason || 'Administrative hold'}`

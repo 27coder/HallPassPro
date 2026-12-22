@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { requireRole } from '@/lib/session'
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const session = await getServerSession(authOptions)
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const { user, error } = await requireRole('student', 'teacher', 'admin')
+  if (error) return error
 
   const id = params.id
   if (!id || id.length < 4) {
@@ -23,37 +20,33 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     return NextResponse.json({ error: 'Only active passes can be returned' }, { status: 400 })
   }
 
-  if (session.user.role === 'student' && pass.studentId !== session.user.id) {
+  if (user.role === 'student' && pass.studentId !== user.id) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
   }
 
   // A recall is only cleared by staff, who can see that the student is back
-  if (session.user.role === 'student' && pass.status === 'recalled') {
+  if (user.role === 'student' && pass.status === 'recalled') {
     return NextResponse.json(
       { error: 'This pass was recalled. A teacher or admin must confirm your return.' },
       { status: 403 }
     )
   }
 
-  if (session.user.role === 'teacher') {
-    if (pass.student.teacherId !== session.user.id && pass.teacherId !== session.user.id) {
+  if (user.role === 'teacher') {
+    if (pass.student.teacherId !== user.id && pass.teacherId !== user.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
     }
   }
 
-  if (!['student', 'teacher', 'admin'].includes(session.user.role)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
-
   await prisma.pass.update({
     where: { id },
-    data: { status: 'returned', returnedAt: new Date() },
+    data: { status: 'returned', returnedAt: new Date(), returnedById: user.id },
   })
 
   await prisma.auditLog.create({
     data: {
       action: 'pass_returned',
-      actorId: session.user.id,
+      actorId: user.id,
       targetId: id,
       details: `Marked ${pass.student.name} returned from ${pass.to}`,
     },

@@ -14,6 +14,18 @@ A streamlined 2-role workflow where **students do not log in or create passes**:
    - **Real use:** leave those unset and run `node scripts/create-admin.js`.
 5. `npm run dev` (runs on http://localhost:3002)
 
+## Logins
+
+- Staff passwords need 15 or more characters. The password from `create-admin.js` must be changed at the first login.
+- After 5 wrong passwords in a row, that login has to wait: 1 minute, then 2, 4, 8, up to an hour. After 30, an admin unlocks it with
+  `node scripts/unlock-login.js someone@school.org`.
+- Give each app its own `NEXTAUTH_SECRET`.
+
+## Shared files
+
+`lib/security`, `app/account`, `app/api/account` and `scripts` are the same in all three apps. Edit them in `TA` only, then run
+`node scripts/sync-shared.mjs` in the main folder.
+
 ## Demo Accounts
 
 These exist only after seeding. The login page lists them only when `DEMO_MODE` is `true`.

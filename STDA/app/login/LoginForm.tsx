@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { loginMessage } from '@/lib/security/login-message'
 
 export type DemoAccount = {
   label: string
@@ -39,7 +40,7 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
     const result = await signIn('credentials', { email, password, redirect: false })
     setLoading(false)
     if (result?.ok) router.push('/dashboard')
-    else setError('Invalid email or password.')
+    else setError(loginMessage(result?.error))
   }
 
   const fillDemo = (demoEmail: string, demoPassword: string) => {
@@ -65,11 +66,11 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="label-text">Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="input-field" required />
+            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="input-field" required />
           </div>
           <div>
             <label className="label-text">Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="input-field" required />
+            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="input-field" required />
           </div>
           {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
           <button type="submit" disabled={loading} className="btn-primary w-full">

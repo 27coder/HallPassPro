@@ -4,7 +4,8 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
 }
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient()
+// Full error messages repeat the values in the query, and those end up in the logs.
+export const prisma = globalForPrisma.prisma ?? new PrismaClient({ errorFormat: 'minimal' })
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 

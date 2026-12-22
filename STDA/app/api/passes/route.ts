@@ -1,25 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { isUniqueViolation, prisma } from '@/lib/db'
 import { cleanRoom, cleanText, isActiveHold } from '@/lib/sanitize'
-import { requireRole, requireUser } from '@/lib/session'
+import { id, readJson, text } from '@/lib/security/input'
+import { requireUser, requireWrite } from '@/lib/session'
+
+const Body = z.object({
+  fromRoom: text('From Room'),
+  destinationId: id('Please choose a destination'),
+  notes: text('Notes').nullish(),
+})
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireRole('student')
+  const { user, error } = await requireWrite(req, 'student')
   if (error) return error
 
-  let body: any
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const { data: body, error: badBody } = await readJson(req, Body)
+  if (badBody) return badBody
 
   const fromRoom = cleanRoom(body.fromRoom, 30)
-  const destinationId = typeof body.destinationId === 'string' ? body.destinationId : ''
+  const { destinationId } = body
   const notes = body.notes ? cleanText(body.notes, 300) : null
 
-  if (!fromRoom || !destinationId) {
-    return NextResponse.json({ error: 'From Room and Destination are required' }, { status: 400 })
+  if (!fromRoom) {
+    return NextResponse.json({ error: 'From Room is required' }, { status: 400 })
   }
 
   const student = await prisma.user.findUnique({ where: { id: user.id } })

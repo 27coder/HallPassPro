@@ -29,8 +29,8 @@ async function assertDemoDatabase() {
 async function main() {
   await assertDemoDatabase()
 
-  const adminPassword = await bcrypt.hash('admin123', 10)
-  const teacherPassword = await bcrypt.hash('teacher123', 10)
+  const adminPassword = await bcrypt.hash('admin123', 12)
+  const teacherPassword = await bcrypt.hash('teacher123', 12)
 
   const admin = await prisma.user.upsert({
     where: { email: 'admin@example.com' },

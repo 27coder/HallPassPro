@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { requireRole } from '@/lib/session'
+import { isId } from '@/lib/security/input'
+import { requireWrite } from '@/lib/session'
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const { user, error } = await requireRole('teacher', 'admin')
+  const { user, error } = await requireWrite(req, 'teacher', 'admin')
   if (error) return error
 
   const id = params.id
-  if (!id || id.length < 4) {
+  if (!isId(id)) {
     return NextResponse.json({ error: 'Invalid pass ID' }, { status: 400 })
   }
 

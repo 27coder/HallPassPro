@@ -149,9 +149,14 @@ export default function StudentScreen({ userName }: { userName: string }) {
               {profile?.teacher ? ` · Teacher: ${profile.teacher.name}` : ''}
             </p>
           </div>
-          <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold transition">
-            Logout
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
+              Change Password
+            </a>
+            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold transition">
+              Logout
+            </button>
+          </div>
         </div>
 
         {isOnHold && (

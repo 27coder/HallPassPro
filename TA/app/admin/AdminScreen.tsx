@@ -200,9 +200,14 @@ export default function AdminScreen() {
             <h1 className="text-3xl font-bold text-gray-800">Admin Oversight & Insights</h1>
             <p className="text-gray-600 text-sm mt-0.5">Monitor teacher-issued passes, place holds, and override decisions</p>
           </div>
-          <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold transition">
-            Logout
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
+              Change Password
+            </a>
+            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold transition">
+              Logout
+            </button>
+          </div>
         </div>
 
         {insights && insights.overduePasses.length > 0 && (

@@ -115,9 +115,14 @@ export default function StudentScreen({ userName }: { userName: string }) {
             <h1 className="text-3xl font-bold text-gray-800">My Chain-of-Custody Pass</h1>
             <p className="text-gray-600 text-sm">{profile?.name || userName} · Check in with destination staff upon arrival</p>
           </div>
-          <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold">
-            Logout
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <a href="/account/password" className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-2 rounded-lg font-semibold transition">
+              Change Password
+            </a>
+            <button onClick={handleLogout} className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg font-semibold">
+              Logout
+            </button>
+          </div>
         </div>
 
         {isOnHold && (

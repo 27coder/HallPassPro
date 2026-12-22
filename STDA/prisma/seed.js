@@ -29,11 +29,11 @@ async function assertDemoDatabase() {
 async function main() {
   await assertDemoDatabase()
 
-  const adminPassword = await bcrypt.hash('admin123', 10)
-  const teacherPassword = await bcrypt.hash('teacher123', 10)
-  const studentPassword = await bcrypt.hash('student123', 10)
-  const nursePassword = await bcrypt.hash('nurse123', 10)
-  const libraryPassword = await bcrypt.hash('library123', 10)
+  const adminPassword = await bcrypt.hash('admin123', 12)
+  const teacherPassword = await bcrypt.hash('teacher123', 12)
+  const studentPassword = await bcrypt.hash('student123', 12)
+  const nursePassword = await bcrypt.hash('nurse123', 12)
+  const libraryPassword = await bcrypt.hash('library123', 12)
 
   const nurseDest = await prisma.destination.upsert({
     where: { name: 'Nurse' },

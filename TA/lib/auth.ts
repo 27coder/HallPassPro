@@ -2,50 +2,6 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import { prisma } from './db'
 import bcrypt from 'bcryptjs'
 
-const demoAccounts = {
-  'admin@example.com': { password: 'admin123', name: 'Principal Admin', role: 'admin' },
-  'teacher@example.com': { password: 'teacher123', name: 'Ms. Rivera', role: 'teacher', room: '101' },
-} as const
-
-async function ensureDemoAccounts() {
-  const adminPassword = await bcrypt.hash(demoAccounts['admin@example.com'].password, 10)
-  const teacherPassword = await bcrypt.hash(demoAccounts['teacher@example.com'].password, 10)
-
-  await prisma.user.upsert({
-    where: { email: 'admin@example.com' },
-    update: {},
-    create: {
-      email: 'admin@example.com',
-      name: demoAccounts['admin@example.com'].name,
-      password: adminPassword,
-      role: 'admin',
-    },
-  })
-
-  const teacher = await prisma.user.upsert({
-    where: { email: 'teacher@example.com' },
-    update: {},
-    create: {
-      email: 'teacher@example.com',
-      name: demoAccounts['teacher@example.com'].name,
-      password: teacherPassword,
-      role: 'teacher',
-      room: '101',
-    },
-  })
-
-  await prisma.student.upsert({
-    where: { studentNumber: 'S-1001' },
-    update: {},
-    create: {
-      name: 'Alex Morgan',
-      studentNumber: 'S-1001',
-      grade: '10th',
-      teacherId: teacher.id,
-    },
-  })
-}
-
 export const authOptions = {
   providers: [
     CredentialsProvider({
@@ -59,15 +15,8 @@ export const authOptions = {
           if (!credentials?.email || !credentials?.password) return null
 
           const email = credentials.email.trim().toLowerCase()
-          let user = await prisma.user.findUnique({ where: { email } })
-
-          if (!user) {
-            const demo = demoAccounts[email as keyof typeof demoAccounts]
-            if (!demo || credentials.password !== demo.password) return null
-            await ensureDemoAccounts()
-            user = await prisma.user.findUnique({ where: { email } })
-            if (!user) return null
-          }
+          const user = await prisma.user.findUnique({ where: { email } })
+          if (!user) return null
 
           // TA strictly permits only teacher & admin accounts
           if (user.role !== 'teacher' && user.role !== 'admin') return null

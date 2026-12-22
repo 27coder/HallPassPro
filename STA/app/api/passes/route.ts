@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   const existingOpen = await prisma.pass.findFirst({
     where: {
       studentId: student.id,
-      status: { in: ['pending', 'approved'] },
+      status: { in: ['pending', 'approved', 'recalled'] },
     },
   })
   if (existingOpen) {

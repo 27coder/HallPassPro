@@ -80,5 +80,10 @@ export async function POST(req: NextRequest) {
     },
   })
 
-  return NextResponse.json(updated)
+  return NextResponse.json({
+    id: updated.id,
+    isOnHold: updated.isOnHold,
+    holdReason: updated.holdReason,
+    holdUntil: updated.holdUntil,
+  })
 }

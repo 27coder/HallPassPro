@@ -43,6 +43,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   if (newStatus === 'approved' && !pass.approvedAt) data.approvedAt = new Date()
   if (newStatus === 'denied') data.deniedAt = new Date()
   if (newStatus === 'returned') data.returnedAt = new Date()
+  if (newStatus === 'approved' || newStatus === 'recalled') data.returnedAt = null
 
   const updated = await prisma.pass.update({
     where: { id: params.id },

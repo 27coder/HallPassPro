@@ -134,7 +134,8 @@ export default function AdminDashboard() {
         studentId: holdStudent.id,
         isOnHold: true,
         reason: holdReason,
-        holdUntil: holdUntil || null,
+        // The picker gives local time with no zone. Convert here, because the server runs in UTC.
+        holdUntil: holdUntil ? new Date(holdUntil).toISOString() : null,
       }),
     })
     setLoading(false)

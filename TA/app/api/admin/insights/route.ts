@@ -65,7 +65,8 @@ export async function GET() {
     }
     sEntry.total += 1
     if (p.status === 'revoked') sEntry.revoked += 1
-    if (((p.returnedAt?.getTime() ?? now) - p.issuedAt.getTime()) / 60000 >= p.maxDurationMin) {
+    const endedAt = p.returnedAt ?? (p.status === 'revoked' ? p.overriddenAt : null)
+    if (((endedAt?.getTime() ?? now) - p.issuedAt.getTime()) / 60000 >= p.maxDurationMin) {
       sEntry.overdue += 1
     }
     studentMap.set(p.studentId, sEntry)

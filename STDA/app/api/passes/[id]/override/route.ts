@@ -39,6 +39,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   if (newStatus === 'at_destination' && !pass.arrivedAt) data.arrivedAt = now
   if (newStatus === 'returning' && !pass.departedDestAt) data.departedDestAt = now
   if (newStatus === 'returned') data.returnedAt = now
+  else if (newStatus !== 'denied') data.returnedAt = null
   if (newStatus === 'denied') data.deniedAt = now
 
   const updated = await prisma.pass.update({ where: { id: params.id }, data })

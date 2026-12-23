@@ -7,6 +7,7 @@
 **/lib/auth.ts text eol=lf
 **/lib/change-pass.ts text eol=lf
 **/lib/client.ts text eol=lf
+**/lib/cloud-sql.js text eol=lf
 **/lib/csv.ts text eol=lf
 **/lib/db.ts text eol=lf
 **/lib/insights.ts text eol=lf
@@ -37,6 +38,7 @@
 **/scripts/** text eol=lf
 **/tests/** text eol=lf
 **/eslint.config.mjs text eol=lf
+**/instrumentation.ts text eol=lf
 **/proxy.ts text eol=lf
 **/next.config.ts text eol=lf
 **/vitest.config.mts text eol=lf

@@ -1,4 +1,6 @@
 const path = require('path')
+const { PrismaClient } = require('@prisma/client')
+const { connectCloudSql, readSettings } = require('../lib/cloud-sql')
 
 // Load .env now: Prisma only does it on first connect, after the target must be shown.
 // Variables already in the environment win, as they do for Prisma.
@@ -9,18 +11,29 @@ try {
 }
 
 // "user@host/database" for DATABASE_URL, never including the password.
+// For Cloud SQL the host is its connection name: "user@project:region:instance/database".
 function databaseTarget() {
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set. Put it in .env.')
-  let url
-  try {
-    url = new URL(process.env.DATABASE_URL)
-  } catch {
-    // Do not pass the original error on: it contains the whole URL.
-    throw new Error('DATABASE_URL is not a valid URL.')
-  }
-  // ?host= would connect somewhere other than the host shown.
-  if (url.searchParams.has('host')) throw new Error('DATABASE_URL with ?host= is not supported.')
-  return `${decodeURIComponent(url.username)}@${url.host}/${decodeURIComponent(url.pathname.slice(1))}`
+  const { url, instance } = readSettings()
+  return `${decodeURIComponent(url.username)}@${instance ?? url.host}/${decodeURIComponent(url.pathname.slice(1))}`
 }
 
-module.exports = { databaseTarget }
+// The target is read once, because connecting to Cloud SQL changes DATABASE_URL.
+/** Runs main(prisma, target), and always closes the connection. */
+async function withDatabase(main) {
+  let prisma
+  let close
+  try {
+    const target = databaseTarget()
+    close = await connectCloudSql()
+    prisma = new PrismaClient()
+    await main(prisma, target)
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  } finally {
+    await prisma?.$disconnect()
+    close?.()
+  }
+}
+
+module.exports = { databaseTarget, withDatabase }

@@ -29,6 +29,7 @@ Only the newest version on `main` gets fixes.
 - Make the first admin with `node scripts/create-admin.js`. Have at least two admins.
 - Turn on two-step login for GitHub, the hosting and the database.
 - Turn on backups for the database, and try to restore one.
+- Let as few people as possible connect to the database, and take the right away when they leave the team.
 - When someone leaves the school, deactivate them.
 - Update packages when GitHub's checks report a known problem.
 

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/db'
+import { refuse } from '@/lib/respond'
+import { DEMO_LOGIN_FIXED, isDemoLogin } from '@/lib/security/demo'
 import { readJson, text } from '@/lib/security/input'
 import { clearAttempts, startAttempt } from '@/lib/security/login'
 import { loginMessage, waitCode } from '@/lib/security/login-message'
@@ -9,22 +11,18 @@ import { requirePasswordWrite } from '@/lib/session'
 
 const Body = z.object({ currentPassword: text('Current password'), newPassword: text('New password') })
 
-const refuse = (message: string, status = 400) => NextResponse.json({ error: message }, { status })
-
 export async function POST(req: NextRequest) {
   const { user, error } = await requirePasswordWrite(req)
   if (error) return error
   const { data: body, error: badBody } = await readJson(req, Body)
   if (badBody) return badBody
 
-  // The demo logins are public. One visitor must not lock out the others.
-  if (process.env.DEMO_MODE === 'true') return refuse('Passwords cannot be changed in the demo.', 403)
-
   const account = await prisma.user.findUnique({
     where: { id: user.id },
     select: { email: true, name: true, role: true, password: true },
   })
   if (!account) return refuse('Please log in again.', 401)
+  if (isDemoLogin(account.email)) return refuse(DEMO_LOGIN_FIXED, 403)
 
   const problem = passwordProblem(body.newPassword, account)
   if (problem) return refuse(problem)

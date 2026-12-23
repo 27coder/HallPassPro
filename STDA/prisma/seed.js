@@ -69,6 +69,12 @@ async function main() {
   })
 
   await prisma.user.upsert({
+    where: { email: 'teacher2@example.com' },
+    update: { room: '204' },
+    create: { name: 'Mr. Chen', email: 'teacher2@example.com', password: teacherPassword, role: 'teacher', room: '204' },
+  })
+
+  await prisma.user.upsert({
     where: { email: 'nurse@example.com' },
     update: { destinationId: nurseDest.id },
     create: {
@@ -231,7 +237,7 @@ async function main() {
     },
   })
 
-  console.log('STDA seed complete: 4 destinations, admin, teacher, 2 destination staff, 4 students, 5 passes.')
+  console.log('STDA seed complete: 4 destinations, admin, 2 teachers, 2 destination staff, 4 students, 5 passes.')
 }
 
 main()

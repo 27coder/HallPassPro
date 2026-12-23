@@ -37,6 +37,16 @@ test('every API route that changes something uses the cross-site check', () => {
   expect(checked).toBeGreaterThan(4)
 })
 
+test('every API route that only reads checks who is asking', () => {
+  const api = join(__dirname, '../app/api')
+  for (const file of readdirSync(api, { recursive: true, encoding: 'utf8' })) {
+    if (!file.endsWith('route.ts') || file.startsWith('auth')) continue
+    for (const part of readFileSync(join(api, file), 'utf8').split(/^export /m)) {
+      if (/^(async function|const) GET\b/.test(part)) expect(part, file).toMatch(/await require(User|Role)\(/)
+    }
+  }
+})
+
 const Body = z.object({ studentId: id('Please select a student'), reason: text('Reason').nullish(), until: futureDate('End') })
 const send = (body: string, type = 'application/json') =>
   readJson(new Request('https://app.example', { method: 'POST', body, headers: { 'content-type': type } }), Body)

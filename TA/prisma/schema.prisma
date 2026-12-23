@@ -55,6 +55,13 @@ model Student {
   holdById      String?
   holdBy        User?     @relation("HoldIssuer", fields: [holdById], references: [id])
   passes        Pass[]
+  active        Boolean   @default(true) // false hides them and refuses new passes
+}
+
+// The list that teachers choose from. A pass keeps its own text, so removing one is safe.
+model Destination {
+  id   String @id @default(cuid())
+  name String @unique
 }
 
 model Pass {
@@ -96,6 +103,8 @@ model AuditLog {
   targetId  String?
   details   String
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // Failed logins per email. No link to User, so unknown emails count too.

@@ -13,6 +13,7 @@ import { isCrossSite } from './security/cross-site'
 const userFields = {
   id: true,
   name: true,
+  room: true,
   role: true,
   destinationId: true,
   active: true,

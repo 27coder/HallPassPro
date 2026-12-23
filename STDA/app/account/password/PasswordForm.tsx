@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { leaveTo, logOut } from '@/lib/client'
 
 export default function PasswordForm({ mustChange, minLength }: { mustChange: boolean; minLength: number }) {
   const [currentPassword, setCurrentPassword] = useState('')
@@ -43,11 +44,6 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
     }
   }
 
-  const handleLogout = async () => {
-    await signOut({ redirect: false })
-    window.location.assign('/login')
-  }
-
   const field = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string) => (
     <div>
       <label htmlFor={id} className="label-text">
@@ -75,7 +71,7 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
               Your password is changed, and you were logged out everywhere. Log in again with the new one.
             </p>
             {/* A full page load, so nothing from the old login stays in memory. */}
-            <button type="button" onClick={() => window.location.assign('/login')} className="btn-primary w-full">
+            <button type="button" onClick={() => leaveTo('/login')} className="btn-primary w-full">
               Log In
             </button>
           </div>
@@ -100,7 +96,7 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
             </button>
             <button
               type="button"
-              onClick={mustChange ? handleLogout : () => router.push('/dashboard')}
+              onClick={mustChange ? logOut : () => router.push('/dashboard')}
               className="btn-secondary w-full"
             >
               {mustChange ? 'Logout' : 'Back'}

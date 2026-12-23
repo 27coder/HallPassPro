@@ -30,4 +30,4 @@ In all three, admins manage staff, students (one by one or from a CSV file), des
   [desk staff](docs/guides/stda-desk.md)
 - [What is stored, and who sees it](docs/privacy.md)
 - [Security](SECURITY.md)
-- [Putting an app online](docs/deploy.md), with Firebase App Hosting
+- [Putting an app online](docs/deploy.md), with Firebase App Hosting and a Cloud SQL database

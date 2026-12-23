@@ -2,12 +2,9 @@
 const crypto = require('crypto')
 const readline = require('readline')
 const bcrypt = require('bcryptjs')
-const { PrismaClient } = require('@prisma/client')
-const { databaseTarget } = require('./db-target')
+const { withDatabase } = require('./db-target')
 
-const prisma = new PrismaClient()
-
-async function main() {
+async function main(prisma, target) {
   const rl = readline.createInterface({ input: process.stdin })
   const lines = rl[Symbol.asyncIterator]()
   const ask = async (question) => {
@@ -24,7 +21,7 @@ async function main() {
       throw new Error('A name and a valid email are required. Nothing was created.')
     }
 
-    console.log(`Database: ${databaseTarget()}`)
+    console.log(`Database: ${target}`)
     if ((await ask('Create this admin there? Type "yes" to confirm: ')) !== 'yes') {
       console.log('Nothing was created.')
       return
@@ -45,9 +42,4 @@ async function main() {
   }
 }
 
-main()
-  .catch((error) => {
-    console.error(error.message)
-    process.exitCode = 1
-  })
-  .finally(() => prisma.$disconnect())
+withDatabase(main)

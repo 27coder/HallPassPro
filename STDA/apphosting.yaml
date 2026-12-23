@@ -3,8 +3,9 @@
 runConfig:
   # 0 costs the least, but the first visit after a quiet time takes a few seconds. 1 keeps the app awake.
   minInstances: 0
-  # Each one opens up to 10 connections to the database (connection_limit in STDA_DATABASE_URL).
-  maxInstances: 5
+  # Each one opens up to 4 connections to the database, and twice as many copies run during a rollout.
+  # The smallest database allows 25 in total. See docs/deploy.md before you raise this.
+  maxInstances: 2
   concurrency: 80
   cpu: 1
   memoryMiB: 1024
@@ -27,4 +28,5 @@ env:
     availability: [RUNTIME]
 
   # NEXTAUTH_URL, the public address of the app, is set in the Firebase console.
+  # INSTANCE_CONNECTION_NAME too: which Cloud SQL database server to use.
   # So is DEMO_MODE, and only for a demo with made-up data.

@@ -80,15 +80,16 @@ export async function logIn(typedEmail: string, password: string, ip: string | n
   if (!/^[^\s@\0]+@[^\s@\0]+$/.test(email) || email.length > 254) return { status: 'wrong' }
   if (isTooLongForBcrypt(password)) return { status: 'wrong' }
 
+  // This comes first on purpose: a read is safe to try again after a dropped connection. See lib/db.ts.
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, password: true, active: true, tokenVersion: true },
+  })
   const ipMinutes = ip ? await ipWaitMinutes(ip) : null
   if (ipMinutes) return { status: 'wait', minutes: ipMinutes }
   const attempt = await startAttempt(email)
   if (!attempt.allowed) return { status: 'wait', minutes: attempt.minutes }
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true, password: true, active: true, tokenVersion: true },
-  })
   const matches = await checkPassword(password, user?.password ?? null)
   if (!user || !matches || !user.active) {
     if (ip) await countIpFailure(ip)

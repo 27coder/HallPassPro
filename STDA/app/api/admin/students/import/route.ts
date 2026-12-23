@@ -5,8 +5,6 @@ import { readJson } from '@/lib/security/input'
 import { requireWrite } from '@/lib/session'
 import { importStudents } from '@/lib/student-admin'
 
-export const maxDuration = 60
-
 const Body = z.object({
   csv: z
     .string({ error: 'Please choose a file' })

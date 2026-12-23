@@ -1,0 +1,30 @@
+# Settings for Firebase App Hosting. This file is public, so no passwords, keys or addresses in here.
+# How to deploy: docs/deploy.md
+runConfig:
+  # 0 costs the least, but the first visit after a quiet time takes a few seconds. 1 keeps the app awake.
+  minInstances: 0
+  # Each one opens up to 10 connections to the database (connection_limit in STA_DATABASE_URL).
+  maxInstances: 5
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  # From Google Secret Manager. Every app has its own.
+  - variable: DATABASE_URL
+    secret: STA_DATABASE_URL
+    availability: [RUNTIME]
+  - variable: NEXTAUTH_SECRET
+    secret: STA_NEXTAUTH_SECRET
+    availability: [RUNTIME]
+
+  - variable: SCHOOL_TIME_ZONE
+    value: America/New_York
+    availability: [RUNTIME]
+  # App Hosting writes the visitor's address in this header itself.
+  - variable: CLIENT_IP_HEADER
+    value: x-fah-client-ip
+    availability: [RUNTIME]
+
+  # NEXTAUTH_URL, the public address of the app, is set in the Firebase console.
+  # So is DEMO_MODE, and only for a demo with made-up data.

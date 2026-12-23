@@ -1,6 +1,7 @@
 import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import { APP } from './app-config'
+import { clientIp } from './security/client-ip'
 import { logIn } from './security/login'
 import { BUSY, waitCode } from './security/login-message'
 
@@ -18,11 +19,9 @@ export const authOptions = {
       async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null
 
-        // Vercel sets this header itself, so a visitor can't fake it there.
-        const ip = String(req.headers?.['x-forwarded-for'] ?? '').split(',')[0].trim() || null
         let result
         try {
-          result = await logIn(credentials.email, credentials.password, ip)
+          result = await logIn(credentials.email, credentials.password, clientIp(req.headers))
         } catch {
           // Never log the error itself: it can contain the email.
           console.error('Login failed: the database did not answer')

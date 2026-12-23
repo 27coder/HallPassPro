@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { z } from 'zod'
+import { clientIp } from '@/lib/security/client-ip'
 import { contentSecurityPolicy } from '@/lib/security/headers'
 import { isCrossSite } from '@/lib/security/cross-site'
 import { futureDate, id, isId, readJson, text } from '@/lib/security/input'
@@ -18,6 +19,25 @@ test.each([
   ['a new browser is believed over Origin', { 'sec-fetch-site': 'cross-site', origin: 'https://app.example' }, true],
 ])('cross-site check: %s', (_name, headers, expected) => {
   expect(isCrossSite(new Headers({ host: 'app.example', ...(headers as Record<string, string>) }))).toBe(expected)
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+test('cross-site check: behind a proxy, the public address of the app counts', () => {
+  vi.stubEnv('NEXTAUTH_URL', 'https://app.example')
+  const from = (origin: string) => isCrossSite(new Headers({ host: 'internal.example', origin }))
+  expect(from('https://app.example')).toBe(false)
+  expect(from('https://evil.example')).toBe(true)
+})
+
+test("the visitor's address only comes from the header that the hosting sets", () => {
+  const headers = { 'x-real': ' 203.0.113.9 ', 'x-forwarded-for': '198.51.100.1' }
+  vi.stubEnv('CLIENT_IP_HEADER', '')
+  expect(clientIp(headers)).toBeNull()
+  vi.stubEnv('CLIENT_IP_HEADER', 'X-Real')
+  expect(clientIp(headers)).toBe('203.0.113.9')
+  expect(clientIp({ 'x-forwarded-for': '198.51.100.1' })).toBeNull()
+  expect(clientIp(undefined)).toBeNull()
 })
 
 test('every API route that changes something uses the cross-site check', () => {

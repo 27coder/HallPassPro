@@ -8,7 +8,10 @@ export function isCrossSite(headers: Headers): boolean {
   const origin = headers.get('origin')
   if (!origin) return false
   try {
-    return new URL(origin).host !== headers.get('host')
+    const { host } = new URL(origin)
+    // Behind a proxy, Host can be an internal address, so our own public address counts too.
+    const ours = process.env.NEXTAUTH_URL ? new URL(process.env.NEXTAUTH_URL).host : null
+    return host !== headers.get('host') && host !== ours
   } catch {
     return true
   }

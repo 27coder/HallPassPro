@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs'
 import { expect, test } from 'vitest'
-import { checkPassword, hashPassword, needsNewHash, passwordProblem } from '@/lib/security/passwords'
+import { checkPassword, hashPassword, needsNewHash, oneTimePassword, passwordProblem } from '@/lib/security/passwords'
 
 const teacher = { role: 'teacher', name: 'Ms. Rivera', email: 'j.rivera@example.com' }
 const student = { role: 'student', name: 'Alex Morgan', email: 'alexm@example.com' }
@@ -43,4 +43,13 @@ test('only the right password matches, and never when there is no such user', as
   expect(await checkPassword('maple tractor violin', null)).toBe(false)
   expect(needsNewHash(hash)).toBe(false)
   expect(needsNewHash(bcrypt.hashSync('x', 10))).toBe(true)
+})
+
+test('a one-time password works, is never the same twice, and gets a slow hash at the first login', async () => {
+  const [one, two] = await Promise.all([oneTimePassword(), oneTimePassword()])
+  expect(one.password).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/)
+  expect(one.password).not.toBe(two.password)
+  expect(await checkPassword(one.password, one.hash)).toBe(true)
+  expect(await checkPassword(two.password, one.hash)).toBe(false)
+  expect(needsNewHash(one.hash)).toBe(true)
 })

@@ -1,146 +1,75 @@
-import { PassStatus, type Pass } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { isUniqueViolation, prisma } from '@/lib/db'
-import { asOfToday, closeLeftOpen, openToday } from '@/lib/passes'
-import { cleanRoom, cleanText, isActiveHold, validateText } from '@/lib/sanitize'
-import { startOfToday } from '@/lib/school-day'
-import { readJson, text } from '@/lib/security/input'
+import { isUniqueViolation, prisma, TRANSACTION } from '@/lib/db'
+import { todaysPasses } from '@/lib/pass-list'
+import { closeLeftOpen, openToday } from '@/lib/passes'
+import { refuse } from '@/lib/respond'
+import { cleanRoom, cleanText } from '@/lib/sanitize'
+import { id, readJson, text } from '@/lib/security/input'
 import { requireUser, requireWrite } from '@/lib/session'
+import { getStudent } from '@/lib/students'
 
 const Body = z.object({
+  teacherId: id('Please choose the teacher you are with').nullish(),
   fromRoom: text('From Room'),
   to: text('Destination'),
   notes: text('Notes').nullish(),
 })
 
+const ALREADY_OPEN = 'You already have a pending or active hall pass.'
+
+/** A student asks the teacher they are with. Without a choice, that is their own teacher. */
 export async function POST(req: NextRequest) {
   const { user, error } = await requireWrite(req, 'student')
   if (error) return error
-
   const { data: body, error: badBody } = await readJson(req, Body)
   if (badBody) return badBody
 
-  const fromRoomCheck = validateText(cleanRoom(body.fromRoom, 1000), 'From Room', 1, 30)
-  if (!fromRoomCheck.valid) {
-    return NextResponse.json({ error: fromRoomCheck.error }, { status: 400 })
+  const fromRoom = cleanRoom(body.fromRoom, 30)
+  const to = cleanRoom(body.to, 40)
+  if (!fromRoom) return refuse('From Room is required')
+  if (!to) return refuse('Destination is required')
+
+  const student = await getStudent(prisma, user.id)
+  if (!student) return refuse('Please log in again.', 401)
+  if (student.onHold) {
+    return refuse(`Hall pass privileges are currently on hold${student.holdReason ? `: ${student.holdReason}` : '.'}`, 403)
   }
 
-  const toCheck = validateText(cleanRoom(body.to, 1000), 'Destination', 1, 40)
-  if (!toCheck.valid) {
-    return NextResponse.json({ error: toCheck.error }, { status: 400 })
+  const teacherId = body.teacherId || student.teacherId
+  const teacher =
+    teacherId && (await prisma.user.findFirst({ where: { id: teacherId, role: 'teacher', active: true }, select: { id: true } }))
+  if (!teacher) return refuse('Please choose the teacher you are with.')
+
+  if (await prisma.pass.findFirst({ where: { studentId: student.id, ...openToday() }, select: { id: true } })) {
+    return refuse(ALREADY_OPEN, 409)
   }
 
-  if (body.notes) {
-    const notesCheck = validateText(body.notes, 'Notes', 0, 300)
-    if (!notesCheck.valid) {
-      return NextResponse.json({ error: notesCheck.error }, { status: 400 })
-    }
-  }
-
-  const student = await prisma.user.findUnique({ where: { id: user.id } })
-  if (!student || student.role !== 'student') {
-    return NextResponse.json({ error: 'Invalid user' }, { status: 400 })
-  }
-
-  // Enforce active admin hold
-  if (isActiveHold(student)) {
-    return NextResponse.json(
-      {
-        error: `Hall pass privileges are currently on hold${student.holdReason ? `: ${student.holdReason}` : '.'}`,
-        onHold: true,
-      },
-      { status: 403 }
-    )
-  }
-
-  // Prevent stacking multiple pending/active passes for the same student
-  const existingOpen = await prisma.pass.findFirst({
-    where: { studentId: student.id, ...openToday() },
-  })
-  if (existingOpen) {
-    return NextResponse.json(
-      { error: 'You already have a pending or active hall pass.' },
-      { status: 409 }
-    )
-  }
-
-  let pass
   try {
-    // All or nothing: close what was left open on an earlier day, then create this one.
-    const results = await prisma.$transaction([
-      ...closeLeftOpen(student.id),
-      prisma.pass.create({
+    const pass = await prisma.$transaction(async (tx) => {
+      await closeLeftOpen(tx, student.id)
+      return tx.pass.create({
         data: {
           studentId: student.id,
-          teacherId: student.teacherId ?? undefined,
-          fromRoom: cleanRoom(body.fromRoom, 30),
-          to: cleanRoom(body.to, 40),
-          notes: body.notes ? cleanText(body.notes, 300) : null,
+          teacherId: teacher.id,
+          fromRoom,
+          to,
+          notes: cleanText(body.notes, 300) || null,
           status: 'pending',
         },
-      }),
-    ])
-    pass = results[results.length - 1] as Pass
+        select: { id: true },
+      })
+    }, TRANSACTION)
+    return NextResponse.json({ id: pass.id }, { status: 201 })
   } catch (e) {
     // Two requests at once: the database lets only one through.
     if (!isUniqueViolation(e)) throw e
-    return NextResponse.json({ error: 'You already have a pending or active hall pass.' }, { status: 409 })
+    return refuse(ALREADY_OPEN, 409)
   }
-
-  return NextResponse.json({ message: 'Pass requested', id: pass.id }, { status: 201 })
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   const { user, error } = await requireUser()
   if (error) return error
-
-  const { searchParams } = new URL(req.url)
-  const status = searchParams.get('status')
-  if (status && !Object.values<string>(PassStatus).includes(status)) {
-    return NextResponse.json({ error: 'Unknown status' }, { status: 400 })
-  }
-
-  const where: any = {}
-  if (user.role === 'student') {
-    where.studentId = user.id
-  } else if (user.role === 'teacher') {
-    const students = await prisma.user.findMany({
-      where: { teacherId: user.id },
-      select: { id: true },
-    })
-    where.OR = [
-      { studentId: { in: students.map((s) => s.id) } },
-      { teacherId: user.id },
-    ]
-  } else if (user.role !== 'admin') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (status) {
-    where.status = status
-  }
-
-  const passes = await prisma.pass.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    include: {
-      student: {
-        select: {
-          id: true,
-          name: true,
-          grade: true,
-          isOnHold: true,
-          holdReason: true,
-          holdUntil: true,
-        },
-      },
-      teacher: { select: { id: true, name: true, room: true } },
-      overriddenBy: { select: { id: true, name: true } },
-    },
-  })
-
-  const today = startOfToday()
-  const shown = passes.map((p) => asOfToday(p, today))
-  return NextResponse.json(status ? shown.filter((p) => p.status === status) : shown)
+  return NextResponse.json(await todaysPasses(user))
 }

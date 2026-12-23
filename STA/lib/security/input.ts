@@ -17,6 +17,12 @@ export const text = (label: string) =>
     .max(1000, `${label} is too long`)
     .refine((s) => !s.includes('\0') && !/[\ud800-\udfff]/u.test(s), `${label} has characters that can't be saved`)
 
+/** An email in the one way it is stored, or null when it isn't one. */
+export function cleanEmail(value: string): string | null {
+  const email = value.trim().toLowerCase()
+  return email.length <= 254 && /^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email) ? email : null
+}
+
 /** A date and time with a time zone, still to come. Empty means none. */
 export const futureDate = (label: string) =>
   z

@@ -4,12 +4,15 @@
 # Shared files are compared between the apps. See scripts/sync-shared.mjs.
 **/lib/security/** text eol=lf
 **/lib/accounts.ts text eol=lf
+**/lib/audit.ts text eol=lf
 **/lib/auth.ts text eol=lf
 **/lib/change-pass.ts text eol=lf
 **/lib/client.ts text eol=lf
 **/lib/cloud-sql.js text eol=lf
 **/lib/csv.ts text eol=lf
+**/lib/date-range.ts text eol=lf
 **/lib/db.ts text eol=lf
+**/lib/ended-sessions.ts text eol=lf
 **/lib/insights.ts text eol=lf
 **/lib/pass-list.ts text eol=lf
 **/lib/respond.ts text eol=lf
@@ -22,6 +25,7 @@
 **/components/ui.tsx text eol=lf
 **/components/OlderPasses.tsx text eol=lf
 **/components/StudentSearch.tsx text eol=lf
+**/components/admin/Audit.tsx text eol=lf
 **/components/admin/ImportStudents.tsx text eol=lf
 **/components/admin/Insights.tsx text eol=lf
 **/components/admin/LoginHelp.tsx text eol=lf
@@ -32,6 +36,7 @@
 **/app/admin/** text eol=lf
 **/app/api/account/** text eol=lf
 **/app/api/admin/** text eol=lf
+**/app/api/auth/** text eol=lf
 **/app/api/passes/*/** text eol=lf
 **/app/api/passes/older/** text eol=lf
 **/app/api/students/** text eol=lf

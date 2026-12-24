@@ -3,8 +3,8 @@ import { z } from 'zod'
 import { isUniqueViolation, prisma, TRANSACTION } from '@/lib/db'
 import { refuse } from '@/lib/respond'
 import { cleanRoom } from '@/lib/sanitize'
-import { readJson, text } from '@/lib/security/input'
-import { requireUser, requireWrite } from '@/lib/session'
+import { text } from '@/lib/security/input'
+import { requireUser, requireWriteWithBody } from '@/lib/session'
 
 /** The places people can choose with one tap. An admin changes the list. */
 export async function GET() {
@@ -16,10 +16,8 @@ export async function GET() {
 const Body = z.object({ name: text('Name') })
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireWrite(req, 'admin')
+  const { user, body, error } = await requireWriteWithBody(req, Body, ['admin'])
   if (error) return error
-  const { data: body, error: badBody } = await readJson(req, Body)
-  if (badBody) return badBody
 
   // The same rules as for a destination that somebody types.
   const name = cleanRoom(body.name, 40)

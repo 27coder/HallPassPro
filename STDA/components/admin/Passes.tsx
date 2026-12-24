@@ -4,6 +4,7 @@ import type { PassStatus } from '@prisma/client'
 import { useState } from 'react'
 import OlderPasses from '@/components/OlderPasses'
 import { Dialog, DialogButtons, ErrorNote, Field, StatusBadge } from '@/components/ui'
+import { STUDENTS_LOG_IN } from '@/lib/app-config'
 import { useChange } from '@/lib/client'
 import { OPEN_STATUSES, OVERRIDE_LABELS, OVERRIDES, STATUS_BADGES, type ShownStatus } from '@/lib/pass-rules'
 import { dateAndTime, statusText, timeOfDay, type PassView } from '@/lib/view'
@@ -177,7 +178,7 @@ function Override({ pass, choices, onClose, onDone }: OverrideProps) {
             </select>
           )}
         </Field>
-        <Field label="Reason (kept in the audit log)">
+        <Field label="Reason" hint={`${STUDENTS_LOG_IN ? 'The student and the teacher' : 'The teacher'} can read this. It is also in the audit log.`}>
           {(id) => (
             <textarea
               id={id}

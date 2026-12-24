@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { AuditLog, LiveStatus } from '@/components/ui'
+import { LiveStatus } from '@/components/ui'
 import type { Live } from '@/lib/client'
 import { REFUSED_STATUS } from '@/lib/pass-rules'
 import { statusText, type InsightsView } from '@/lib/view'
+import Audit from './Audit'
 
 const RANGES = { 'days=1': 'Today', 'days=7': 'Last 7 days', 'days=30': 'Last 30 days', 'days=365': 'Last 365 days' }
 const refusedTitle = statusText(REFUSED_STATUS).replace(/^./, (letter) => letter.toUpperCase())
@@ -58,6 +59,7 @@ export default function Insights({ live, range, setRange }: Props) {
 
       {!data || live.problem ? <LiveStatus live={live} /> : null}
       {data && <Numbers data={data} />}
+      <Audit range={range} />
     </div>
   )
 }
@@ -123,11 +125,6 @@ function Numbers({ data }: { data: InsightsView }) {
 
         <People title="Most Active Students" who="Student" rows={data.students} />
         <People title="Passes by Teacher" who="Teacher" rows={data.teachers} />
-      </div>
-
-      <div className="card">
-        <h3 className="text-lg font-bold text-gray-800 mb-4">Audit Log (latest 25)</h3>
-        <AuditLog entries={data.auditLog} />
       </div>
     </>
   )

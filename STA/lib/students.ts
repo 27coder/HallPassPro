@@ -4,7 +4,7 @@ import { containing, type Db } from './db'
 import { FOUND_PASS_FIELDS, foundPass, openToday } from './passes'
 import { isActiveHold } from './sanitize'
 import { cleanEmail } from './security/input'
-import { oneTimePassword } from './security/passwords'
+import { oneTimePassword, oneTimeUntil } from './security/passwords'
 
 // How this app keeps its students. Here they are users who log in.
 // `code` is what a student is found by besides their name: their email.
@@ -71,6 +71,12 @@ export async function findByCodes(db: Db, codes: string[]) {
   return students.map(({ role, ...student }) => ({ ...toStudent(student), isStudent: role === 'student' }))
 }
 
+/** Nobody else can change these students until the transaction is over. */
+export async function lockStudents(db: Db, ids: string[]) {
+  if (ids.length === 0) return
+  await db.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`
+}
+
 export type StudentDetails = { name: string; code: string; grade: string | null; teacherId: string | null }
 
 const toData = ({ code, ...details }: StudentDetails) => ({ ...details, email: code })
@@ -80,7 +86,7 @@ export type NewStudent = { row: Prisma.UserCreateManyInput; password: string | n
 /** Ready to save, with a one-time password. */
 export async function newStudent(details: StudentDetails): Promise<NewStudent> {
   const { password, hash } = await oneTimePassword()
-  return { row: { ...toData(details), role: 'student', password: hash, mustChangePassword: true }, password }
+  return { row: { ...toData(details), role: 'student', password: hash, passwordExpiresAt: oneTimeUntil('student'), mustChangePassword: true }, password }
 }
 
 export async function insertStudents(db: Db, students: NewStudent[]) {

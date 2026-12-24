@@ -13,7 +13,13 @@ const ALLOWED: Record<Action, { roles: Role[]; from: ShownStatus[] }> = {
   return: { roles: ['teacher', 'admin'], from: ['in_transit_out', 'at_destination', 'returning', 'recalled'] },
 }
 
-const pass = (status: ShownStatus, onHold = false) => ({ studentId: 's1', destinationId: 'nurse', status, onHold })
+const pass = (status: ShownStatus, onHold = false, active = true) => ({
+  studentId: 's1',
+  destinationId: 'nurse',
+  status,
+  onHold,
+  active,
+})
 
 test('every role, action and status', () => {
   expect(Object.keys(ACTIONS)).toEqual(Object.keys(ALLOWED))
@@ -45,6 +51,12 @@ test('a student on hold: nobody can just approve, but everything else still work
     expect(refusal('deny', user, pass('pending', true))).toBeNull()
     expect(refusal('return', user, pass('returning', true))).toBeNull()
   }
+})
+
+test('a request from a student who was deactivated: it can only be denied', () => {
+  const user = { id: 'x', role: 'teacher' } as const
+  expect(refusal('approve', user, pass('pending', false, false))?.status).toBe(409)
+  expect(refusal('deny', user, pass('pending', false, false))).toBeNull()
 })
 
 test('overrides: never to the same status, and an old pass can never be opened again', () => {

@@ -10,7 +10,11 @@ export const SECURITY_HEADERS = [
 ]
 
 /** API answers hold student data, so nothing may keep a copy. */
-export const API_HEADERS = [{ key: 'Cache-Control', value: 'private, no-store' }]
+export const API_HEADERS = [
+  { key: 'Cache-Control', value: 'private, no-store' },
+  // They are data, never a page.
+  { key: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'none'" },
+]
 
 export const CSP_HEADER = 'Content-Security-Policy'
 
@@ -24,7 +28,7 @@ export function contentSecurityPolicy(nonce: string, isDevelopment: boolean): st
     "img-src 'self' blob: data:",
     "font-src 'self'",
     "object-src 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join('; ')

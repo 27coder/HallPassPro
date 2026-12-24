@@ -36,6 +36,12 @@ test("the visitor's address only comes from the header that the hosting sets", (
   expect(clientIp(headers)).toBeNull()
   vi.stubEnv('CLIENT_IP_HEADER', 'X-Real')
   expect(clientIp(headers)).toBe('203.0.113.9')
+  expect(clientIp({ 'x-real': 'not an address' })).toBeNull()
+  expect(clientIp({ 'x-real': '::ffff:203.0.113.9' })).toBe('203.0.113.9')
+  // One home can use any address in its block.
+  expect(clientIp({ 'x-real': '2001:db8:1:2:aaaa::1' })).toBe('2001:db8:1:2')
+  expect(clientIp({ 'x-real': '2001:0DB8:1:2:ffff:1:2:3' })).toBe('2001:db8:1:2')
+  expect(clientIp({ 'x-real': '2001:db8::5' })).toBe('2001:db8:0:0')
   expect(clientIp({ 'x-forwarded-for': '198.51.100.1' })).toBeNull()
   expect(clientIp(undefined)).toBeNull()
 })
@@ -50,7 +56,9 @@ test('every API route that changes something uses the cross-site check', () => {
   for (const file of routes) {
     for (const part of readFileSync(join(api, file), 'utf8').split(/^export /m)) {
       if (!/^(async function|const) (POST|PUT|PATCH|DELETE)\b/.test(part)) continue
-      expect(part, file).toMatch(/await require(Password)?Write\(req\b/)
+      expect(part, file).toMatch(/await require(Password)?Write(WithBody)?\(req\b/)
+      // Only that one looks the user up again after the body has arrived. A new password has its own check.
+      if (file !== join('account', 'password', 'route.ts')) expect(part, file).not.toContain('readJson')
       checked++
     }
   }
@@ -98,6 +106,19 @@ test.each([
 
 test('anything but JSON is refused', async () => {
   expect((await send('studentId=abcd', 'text/plain')).error?.status).toBe(415)
+})
+
+test('a request that is too big is refused, also when it does not say how big it is', async () => {
+  const big = JSON.stringify({ studentId: 'abcd', reason: 'x'.repeat(70_000) })
+  expect((await send(big)).error?.status).toBe(413)
+  const unknown = new Request('https://app.example', {
+    method: 'POST',
+    body: new Blob([big]).stream(),
+    headers: { 'content-type': 'application/json' },
+    duplex: 'half',
+  } as RequestInit)
+  expect(unknown.headers.get('content-length')).toBeNull()
+  expect((await readJson(unknown, Body)).error?.status).toBe(413)
 })
 
 test('ids in the address', () => {

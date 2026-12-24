@@ -1,0 +1,24 @@
+# Once a week, one pull request per app with the updates that don't break anything. Security updates come at once.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: [/TA, /STA, /STDA]
+    schedule:
+      interval: weekly
+    # A bad release is usually found within days. This doesn't hold back security updates.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # Big steps are decided by a person. Prisma and next-auth stay where they are on purpose.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7

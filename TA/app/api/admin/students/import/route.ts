@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { refuse } from '@/lib/respond'
-import { readJson } from '@/lib/security/input'
-import { requireWrite } from '@/lib/session'
+import { IMPORT_BODY } from '@/lib/security/body'
+import { requireWriteWithBody } from '@/lib/session'
 import { importStudents } from '@/lib/student-admin'
 
 const Body = z.object({
@@ -15,10 +15,8 @@ const Body = z.object({
 
 /** First with save: false, to show what would happen. Then the same file again with save: true. */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireWrite(req, 'admin')
+  const { user, body, error } = await requireWriteWithBody(req, Body, ['admin'], IMPORT_BODY)
   if (error) return error
-  const { data: body, error: badBody } = await readJson(req, Body)
-  if (badBody) return badBody
 
   const { problem, ...result } = await importStudents(body.csv, body.save, user.id)
   return problem ? refuse(problem) : NextResponse.json(result)

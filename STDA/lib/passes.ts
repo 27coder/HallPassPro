@@ -96,7 +96,7 @@ export const PASS_FIELDS = {
   destination: { select: { name: true, room: true, maxVisitMin: true } },
   overrideReason: true,
   studentId: true,
-  student: { select: { name: true, isOnHold: true, holdUntil: true } },
+  student: { select: { name: true, active: true, isOnHold: true, holdUntil: true } },
   teacher: { select: { id: true, name: true } },
 } satisfies Prisma.PassSelect
 
@@ -149,10 +149,10 @@ export const FOUND_PASS_FIELDS = {
   destination: { select: { name: true } },
 } satisfies Prisma.PassSelect
 
-/** Where to is only there for a request, because the teacher has to answer it. */
+/** Where to is only there for a request, because the teacher has to answer it. Otherwise only that the student is out. */
 export function foundPass(pass: Prisma.PassGetPayload<{ select: typeof FOUND_PASS_FIELDS }>) {
   const status = shownStatus(pass)
-  return { id: pass.id, status, request: status === 'pending' ? `Rm ${pass.fromRoom} → ${pass.destination.name}` : null }
+  return { id: pass.id, status: status === 'pending' ? 'pending' : 'out', request: status === 'pending' ? `Rm ${pass.fromRoom} → ${pass.destination.name}` : null }
 }
 
 /** What pass-rules.ts needs to know about a pass. */
@@ -160,6 +160,7 @@ export const ruleSubject = (pass: LoadedPass) => ({
   studentId: pass.studentId,
   status: shownStatus(pass),
   onHold: isActiveHold(pass.student),
+  active: pass.student.active,
   destinationId: pass.destinationId,
 })
 

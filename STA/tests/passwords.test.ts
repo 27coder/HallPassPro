@@ -33,7 +33,9 @@ test('students may use a shorter password, but not an easy one', () => {
   expect(passwordProblem('violet42tr', student)).toBeNull()
   expect(passwordProblem('jT4!xq9', student)).toMatch(/at least 8/)
   expect(passwordProblem('alex2026', student)).toMatch(/too easy/)
-  expect(passwordProblem('iloveyou1', student)).toMatch(/too easy/)
+  for (const common of ['iloveyou1', 'starwars', 'Starwars1!', 'liverpool', 'jennifer', 'blink182']) {
+    expect(passwordProblem(common, student), common).toMatch(/too easy/)
+  }
 })
 
 test('only the right password matches, and never when there is no such user', async () => {

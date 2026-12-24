@@ -95,7 +95,7 @@ export const OVERRIDE_LABELS: Record<PassStatus, string> = {
 }
 
 type Actor = { id: string; role: Role; destinationId?: string | null }
-type Subject = { studentId: string; status: ShownStatus; onHold: boolean; destinationId: string }
+type Subject = { studentId: string; status: ShownStatus; onHold: boolean; active: boolean; destinationId: string }
 
 /** Why this person can't do this now, or null when they can. */
 export function refusal(action: Action, user: Actor, pass: Subject): { message: string; status: 403 | 409 } | null {
@@ -105,6 +105,7 @@ export function refusal(action: Action, user: Actor, pass: Subject): { message: 
     return { message: 'This pass is for a different destination.', status: 403 }
   }
   if (!(rule.from as string[]).includes(pass.status)) return { message: rule.wrongStatus, status: 409 }
+  if (action === 'approve' && !pass.active) return { message: 'This student is deactivated.', status: 409 }
   if (action === 'approve' && pass.onHold) {
     return { message: 'This student is on hold. Only an admin can approve it, with Override and a reason.', status: 403 }
   }

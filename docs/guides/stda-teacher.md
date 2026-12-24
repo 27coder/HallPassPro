@@ -10,4 +10,5 @@ Your board has four columns, and each student moves from left to right.
 - You see the students who chose you. For anyone else, use **Find Any Student**. Any teacher can answer a request or confirm a return, and the audit log keeps who did.
 - **Recalled by Admin** means that the student must come back now.
 - **Hold** means that only an admin can approve.
+- Lock your computer when you walk away (Windows key + L). Whoever sits down at it can act in your name.
 - **Not up to date** in red means that the connection is gone. The page tries again by itself. Until then, use paper passes.

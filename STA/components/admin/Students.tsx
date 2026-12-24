@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Dialog, DialogButtons, ErrorNote, Field, LiveStatus, OnePassword, TextField } from '@/components/ui'
 import { STUDENT_CODE, STUDENTS_LOG_IN } from '@/lib/app-config'
 import { useChange, useLive } from '@/lib/client'
+import { oneTimeDays } from '@/lib/security/one-time'
 import { dateAndTime, type StaffView, type StudentView } from '@/lib/view'
 import ImportStudents from './ImportStudents'
 import LoginHelp from './LoginHelp'
@@ -194,7 +195,7 @@ function StudentDialog({ student, onClose, refresh }: DialogProps & { student?: 
   if (password) {
     return (
       <Dialog title="Student Added" onClose={onClose}>
-        <OnePassword name={name} login={code} password={password} />
+        <OnePassword name={name} login={code} password={password} days={oneTimeDays('student')} />
         <DialogButtons onCancel={onClose} />
       </Dialog>
     )
@@ -243,7 +244,7 @@ function StudentDialog({ student, onClose, refresh }: DialogProps & { student?: 
       </form>
       {STUDENTS_LOG_IN && student?.active && (
         <div className="mt-4">
-          <LoginHelp person={{ ...student, login: student.code }} refresh={refresh} />
+          <LoginHelp person={{ ...student, login: student.code, days: oneTimeDays('student') }} refresh={refresh} />
         </div>
       )}
     </Dialog>
@@ -267,7 +268,10 @@ function HoldDialog({ student, onClose, refresh }: DialogProps & { student: Stud
   return (
     <Dialog title={`Place Hold on ${student.name}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Reason" hint="Keep it short, with no medical details.">
+        <Field
+          label="Reason"
+          hint={`${STUDENTS_LOG_IN ? 'The student' : "The student's teacher"} can read this. Keep it short, with no medical details.`}
+        >
           {(id) => (
             <textarea
               id={id}

@@ -5,8 +5,8 @@ import { todaysPasses } from '@/lib/pass-list'
 import { closeLeftOpen, openToday } from '@/lib/passes'
 import { refuse } from '@/lib/respond'
 import { cleanRoom, cleanText, isActiveHold } from '@/lib/sanitize'
-import { id, readJson, text } from '@/lib/security/input'
-import { requireUser, requireWrite } from '@/lib/session'
+import { id, text } from '@/lib/security/input'
+import { requireUser, requireWriteWithBody } from '@/lib/session'
 
 const Body = z.object({
   studentId: id('Please select a student'),
@@ -20,10 +20,8 @@ const Body = z.object({
 
 /** Any teacher can give any active student a pass. The audit log keeps who did. */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireWrite(req, 'teacher', 'admin')
+  const { user, body, error } = await requireWriteWithBody(req, Body, ['teacher', 'admin'])
   if (error) return error
-  const { data: body, error: badBody } = await readJson(req, Body)
-  if (badBody) return badBody
 
   const fromRoom = cleanRoom(body.fromRoom, 30)
   const to = cleanRoom(body.to, 40)

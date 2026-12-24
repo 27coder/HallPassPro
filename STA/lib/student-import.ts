@@ -42,7 +42,7 @@ export function readRows(table: string[][], codeNames: string[]): { rows: RawRow
   return { rows }
 }
 
-type Existing = StudentDetails & { id: string; active: boolean; isStudent: boolean }
+type Existing = StudentDetails & { id: string; active: boolean; isStudent: boolean; teacher: { name: string } | null }
 type Tools = {
   cleanCode: (value: string) => { code?: string; problem?: string }
   cleanText: (value: string, max: number) => string
@@ -95,7 +95,7 @@ export function checkRows(
     const changed = [
       now.name !== details.name && `name was ${now.name}`,
       now.grade !== details.grade && `grade was ${now.grade ?? 'empty'}`,
-      now.teacherId !== details.teacherId && 'another teacher',
+      now.teacherId !== details.teacherId && `teacher was ${now.teacher?.name ?? 'nobody'}`,
     ].filter(Boolean)
     if (changed.length === 0) return { ...base, result: 'same', message: '' }
     return { ...base, result: 'change', message: changed.join(', '), details, id: now.id }

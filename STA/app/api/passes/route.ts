@@ -5,8 +5,8 @@ import { todaysPasses } from '@/lib/pass-list'
 import { closeLeftOpen, openToday } from '@/lib/passes'
 import { refuse } from '@/lib/respond'
 import { cleanRoom, cleanText } from '@/lib/sanitize'
-import { id, readJson, text } from '@/lib/security/input'
-import { requireUser, requireWrite } from '@/lib/session'
+import { id, text } from '@/lib/security/input'
+import { requireUser, requireWriteWithBody } from '@/lib/session'
 import { getStudent } from '@/lib/students'
 
 const Body = z.object({
@@ -20,10 +20,8 @@ const ALREADY_OPEN = 'You already have a pending or active hall pass.'
 
 /** A student asks the teacher they are with. Without a choice, that is their own teacher. */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireWrite(req, 'student')
+  const { user, body, error } = await requireWriteWithBody(req, Body, ['student'])
   if (error) return error
-  const { data: body, error: badBody } = await readJson(req, Body)
-  if (badBody) return badBody
 
   const fromRoom = cleanRoom(body.fromRoom, 30)
   const to = cleanRoom(body.to, 40)

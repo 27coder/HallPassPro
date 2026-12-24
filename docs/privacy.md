@@ -10,8 +10,8 @@ For the school and its district, so that they can decide what they need. This is
 | Staff | Name, email, role, room. |
 | Passes | Who, from which room to where, when each step happened, and which staff member acted. An optional short note. |
 | Holds | The reason, who placed it, and when it ends. |
-| Audit log | Who did what and when. It has student names, routes, and the reasons for holds and overrides. It has no notes and no passwords. |
-| Logins | Passwords are kept only in scrambled form (a hash). Wrong tries are counted by email address, and by a scrambled internet address. |
+| Audit log | Who did what and when. It has student names, their ID or email when they are added or changed, routes, and the reasons for holds and overrides. It has no notes and no passwords. |
+| Logins | Passwords are kept only in scrambled form (a hash). Wrong tries are counted by email address, and by a scrambled internet address. A cookie remembers for 180 days that a person has logged in on that browser. It has no name in it. |
 
 It does not store: location, photos, health records, discipline records, birthdays, home addresses or phone numbers. There are no ads and no tracking, and no
 data goes to other companies, except the ones that host the app and its database.
@@ -20,8 +20,8 @@ data goes to other companies, except the ones that host the app and its database
 
 | | Sees |
 | --- | --- |
-| Students (STA, STDA) | Only their own passes and their own hold. The names and rooms of teachers. |
-| Teachers | Passes that were sent to them or that they gave. In TA, also the passes of their own students. For any other student, only the name, the student ID or email, whether they are out or on hold, and a request that is waiting for an answer. |
+| Students (STA, STDA) | Only their own passes and their own hold, with the reasons that admins write for a hold or an override. The names and rooms of teachers. |
+| Teachers | Passes that were sent to them or that they gave, with the reason if an admin changed one. When another teacher answers a request, it moves to that teacher. In TA, also the passes of their own students. For any other student, only the name, the student ID or email, whether they are out or on hold, and a request that is waiting for an answer. |
 | Desk staff (STDA) | Only passes to their own desk, with the student's reason. No holds. |
 | Admins | Everything except passwords. |
 

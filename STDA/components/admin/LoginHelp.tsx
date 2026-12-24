@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ErrorNote, OnePassword } from '@/components/ui'
 import { useChange } from '@/lib/client'
 
-type Person = { id: string; name: string; login: string; locked: boolean }
+type Person = { id: string; name: string; login: string; locked: boolean; days: number }
 
 /** For someone who forgot their password, or typed it wrong too often. */
 export default function LoginHelp({ person, refresh }: { person: Person; refresh: () => void }) {
@@ -22,7 +22,7 @@ export default function LoginHelp({ person, refresh }: { person: Person; refresh
     if (await change(`/api/admin/users/${person.id}/unlock`, 'POST')) refresh()
   }
 
-  if (password) return <OnePassword name={person.name} login={person.login} password={password} />
+  if (password) return <OnePassword name={person.name} login={person.login} password={password} days={person.days} />
   return (
     <div className="border-t pt-4 space-y-3 text-sm">
       <h4 className="font-semibold text-gray-700">Login</h4>

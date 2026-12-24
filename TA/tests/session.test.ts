@@ -1,25 +1,31 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const { getServerSession, findUnique } = vi.hoisted(() => ({ getServerSession: vi.fn(), findUnique: vi.fn() }))
+const { getServerSession, findUnique, findEnded } = vi.hoisted(() => ({
+  getServerSession: vi.fn(),
+  findUnique: vi.fn(),
+  findEnded: vi.fn(),
+}))
 vi.mock('next-auth', () => ({ getServerSession }))
-vi.mock('@/lib/db', () => ({ prisma: { user: { findUnique } } }))
+vi.mock('@/lib/db', () => ({ prisma: { user: { findUnique }, endedSession: { findUnique: findEnded } } }))
 vi.mock('next/navigation', () => ({
   redirect: (path: string) => {
     throw new Error(`redirect ${path}`)
   },
 }))
 
-import { requirePageRole, requirePasswordWrite, requireRole, requireUser, requireWrite } from '@/lib/session'
+import { z } from 'zod'
+import { requirePageRole, requirePasswordWrite, requireRole, requireUser, requireWrite, requireWriteWithBody } from '@/lib/session'
 
 const HOUR = 60 * 60 * 1000
 const teacher = { id: 'u1', name: 'T', role: 'teacher', active: true, tokenVersion: 2, mustChangePassword: false }
 const logIn = (claims = {}) =>
-  getServerSession.mockResolvedValue({ user: { id: 'u1', tokenVersion: 2, loginAt: Date.now(), ...claims } })
+  getServerSession.mockResolvedValue({ user: { id: 'u1', sid: 's1', tokenVersion: 2, loginAt: Date.now(), ...claims } })
 const request = (headers = {}) => new Request('https://app.example/api', { method: 'POST', headers })
 
 beforeEach(() => {
   logIn()
   findUnique.mockReset().mockResolvedValue(teacher)
+  findEnded.mockReset().mockResolvedValue(null)
 })
 
 test('a logged-in user is let in', async () => {
@@ -45,6 +51,41 @@ test.each([
 ])('a user who was %s is refused', async (_name, user) => {
   findUnique.mockResolvedValue(user)
   expect((await requireUser()).error?.status).toBe(401)
+})
+
+test('a copy of the cookie stops working after Logout', async () => {
+  findEnded.mockImplementation(async ({ where }) => (where.id === 's1' ? { id: 's1' } : null))
+  expect((await requireUser()).error?.status).toBe(401)
+  logIn({ sid: 's2' })
+  expect((await requireUser()).user).toEqual(teacher)
+  logIn({ sid: undefined })
+  expect((await requireUser()).error?.status).toBe(401)
+})
+
+test('half a request can not wait until after its sender was deactivated', async () => {
+  const Body = z.object({ name: z.string() })
+  let finish = () => {}
+  const body = new ReadableStream({
+    start(stream) {
+      stream.enqueue(new TextEncoder().encode('{"name":'))
+      finish = () => {
+        stream.enqueue(new TextEncoder().encode('"x"}'))
+        stream.close()
+      }
+    },
+  })
+  const slow = () =>
+    new Request('https://app.example/api', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      duplex: 'half',
+    } as RequestInit)
+  const answer = requireWriteWithBody(slow(), Body, ['teacher'])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  findUnique.mockResolvedValue({ ...teacher, active: false })
+  finish()
+  expect((await answer).error?.status).toBe(401)
 })
 
 test('a database problem is a 503, not a logout', async () => {

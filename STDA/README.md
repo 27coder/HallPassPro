@@ -23,7 +23,11 @@ A 4-role **chain-of-custody** hall pass workflow that eliminates students wander
 - Staff passwords need 15 or more characters. The password from `create-admin.js` must be changed at the first login.
 - After 5 wrong passwords in a row, that login has to wait: 1 minute, then 2, 4, 8, up to an hour. After 30, an admin unlocks it
   under Staff or Students. If the only admin is locked: `node scripts/unlock-login.js someone@school.org`.
+- A browser where someone has logged in before has its own count, so nobody can lock them out there by typing wrong passwords elsewhere.
+- One-time passwords work for 7 days, and for students 90.
 - Give each app its own `NEXTAUTH_SECRET`.
+- `npm start` refuses a short secret, and a `NEXTAUTH_URL` without `https://` that isn't this computer. The demo logins below only work with `DEMO_MODE`, or
+  with `npm run dev`.
 
 ## Passes left open
 

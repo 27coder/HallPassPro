@@ -1,6 +1,12 @@
 name: Checks
 
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Every Monday, because a problem in a package can become known while nobody changes anything here.
+  schedule:
+    - cron: '23 10 * * 1'
 
 permissions:
   contents: read

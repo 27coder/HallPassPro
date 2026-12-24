@@ -25,7 +25,7 @@ export async function insights(from: string, to: string) {
   // The time is stored as UTC. Turn it into the time on the school's clock.
   const hour = Prisma.sql`EXTRACT(HOUR FROM r.at AT TIME ZONE 'UTC' AT TIME ZONE ${SCHOOL_TIME_ZONE})::int`
 
-  const [totals, places, students, teachers, hours, times, onHold, auditLog] = await Promise.all([
+  const [totals, places, students, teachers, hours, times, onHold] = await Promise.all([
     prisma.$queryRaw<{ total: number; overrides: number; refused: number; unconfirmed: number; minutes: number | null }[]>`
       SELECT COUNT(*)::int AS total,
         COUNT(r."overriddenAt")::int AS overrides,
@@ -52,11 +52,6 @@ export async function insights(from: string, to: string) {
       SELECT ${hour} AS hour, COUNT(*)::int AS count FROM (${rows}) r GROUP BY 1`,
     timing(start, end),
     countOnHold(prisma),
-    prisma.auditLog.findMany({
-      take: 25,
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, action: true, details: true, createdAt: true, actor: { select: { name: true } } },
-    }),
   ])
 
   // Always show the school day, and any other hour that has passes.
@@ -80,6 +75,5 @@ export async function insights(from: string, to: string) {
     students,
     teachers,
     hours: Array.from({ length: last - first + 1 }, (_, i) => ({ hour: first + i, count: counts.get(first + i) ?? 0 })),
-    auditLog,
   }
 }

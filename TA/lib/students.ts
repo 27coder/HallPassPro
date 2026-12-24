@@ -68,6 +68,12 @@ export async function findByCodes(db: Db, codes: string[]) {
   return students.map((student) => ({ ...toStudent(student), isStudent: true }))
 }
 
+/** Nobody else can change these students until the transaction is over. */
+export async function lockStudents(db: Db, ids: string[]) {
+  if (ids.length === 0) return
+  await db.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`
+}
+
 export type StudentDetails = { name: string; code: string; grade: string | null; teacherId: string | null }
 
 const toData = ({ code, ...details }: StudentDetails) => ({ ...details, studentNumber: code })

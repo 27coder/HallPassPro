@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { changeDestination, removeDestination } from '@/lib/destinations'
 import { refuse } from '@/lib/respond'
-import { isId, readJson } from '@/lib/security/input'
-import { requireWrite } from '@/lib/session'
+import { isId } from '@/lib/security/input'
+import { requireWrite, requireWriteWithBody } from '@/lib/session'
 import { Details } from '../details'
 
 type Props = { params: Promise<{ id: string }> }
@@ -13,12 +13,10 @@ const Body = z.union([z.strictObject({ isOpen: z.boolean() }), Details], { error
 
 /** An admin can change everything. Desk staff can only open or close their own desk. */
 export async function PATCH(req: NextRequest, props: Props) {
-  const { user, error } = await requireWrite(req, 'destination', 'admin')
+  const { user, body, error } = await requireWriteWithBody(req, Body, ['destination', 'admin'])
   if (error) return error
   const { id } = await props.params
   if (!isId(id)) return refuse('Invalid ID')
-  const { data: body, error: badBody } = await readJson(req, Body)
-  if (badBody) return badBody
   if (user.role !== 'admin' && (user.destinationId !== id || !('isOpen' in body))) {
     return refuse('You can only open or close your own desk.', 403)
   }

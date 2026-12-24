@@ -1,5 +1,5 @@
 /** Reads a spreadsheet file (CSV). Understands commas or semicolons, quotes and line breaks in quotes. */
-export function parseCsv(content: string): string[][] {
+export function parseCsv(content: string): { table: string[][]; problem?: undefined } | { table?: undefined; problem: string } {
   const input = content.replace(/^\ufeff/, '')
   const firstLine = input.split(/\r?\n/, 1)[0]
   const separator = firstLine.split(';').length > firstLine.split(',').length ? ';' : ','
@@ -8,6 +8,8 @@ export function parseCsv(content: string): string[][] {
   let row: string[] = []
   let cell = ''
   let inQuotes = false
+  let line = 1
+  let quoteLine = 0
   const endCell = () => {
     row.push(cell.trim())
     cell = ''
@@ -20,6 +22,7 @@ export function parseCsv(content: string): string[][] {
 
   for (let i = 0; i < input.length; i++) {
     const c = input[i]
+    if (c === '\n') line++
     if (inQuotes) {
       if (c !== '"') cell += c
       else if (input[i + 1] === '"') cell += input[i++]
@@ -27,12 +30,15 @@ export function parseCsv(content: string): string[][] {
     } else if (c === '"' && cell.trim() === '') {
       cell = ''
       inQuotes = true
+      quoteLine = line
     } else if (c === separator) endCell()
     else if (c === '\n') endRow()
     else if (c !== '\r') cell += c
   }
+  // Everything after it would silently become part of one cell.
+  if (inQuotes) return { problem: `Line ${quoteLine} has a " that is never closed. Please correct the file.` }
   if (cell || row.length > 0) endRow()
-  return rows
+  return { table: rows }
 }
 
 /** Excel would run a cell that starts like a formula, so those get a ' in front. */

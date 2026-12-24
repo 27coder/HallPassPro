@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { readBody, SMALL_BODY } from './body'
 
 const ID = /^[A-Za-z0-9_-]{4,64}$/
 
@@ -37,10 +38,11 @@ type Result<T> = { data: T; error?: undefined } | { data?: undefined; error: Nex
 const refuse = (message: string, status: number) => ({ error: NextResponse.json({ error: message }, { status }) })
 
 /** Reads and checks the JSON body. Bad input is always a clear 4xx, never a crash. */
-export async function readJson<T>(req: Request, schema: z.ZodType<T>): Promise<Result<T>> {
+export async function readJson<T>(req: Request, schema: z.ZodType<T>, most = SMALL_BODY): Promise<Result<T>> {
   let value: unknown
   try {
-    const raw = await req.text()
+    const raw = await readBody(req, most)
+    if (raw === null) return refuse('That is too much at once.', 413)
     if (raw) {
       const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
       if (type !== 'application/json') return refuse('Send this request as JSON.', 415)

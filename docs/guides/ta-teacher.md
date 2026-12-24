@@ -12,4 +12,5 @@ You give the passes. Students don't log in.
 - **HOLD** means that an admin has stopped passes for this student. Ask an admin.
 - For a student from another class, the search only shows whether they are out. Any teacher can confirm a return.
 - Keep notes short, with no medical details.
+- Lock your computer when you walk away (Windows key + L). Whoever sits down at it can act in your name.
 - **Not up to date** in red means that the connection is gone. The page tries again by itself. Until then, use paper passes.

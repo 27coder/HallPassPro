@@ -65,7 +65,7 @@ export const PASS_FIELDS = {
   maxDurationMin: true,
   overrideReason: true,
   studentId: true,
-  student: { select: { name: true, isOnHold: true, holdUntil: true } },
+  student: { select: { name: true, active: true, isOnHold: true, holdUntil: true } },
   teacher: { select: { id: true, name: true } },
 } satisfies Prisma.PassSelect
 

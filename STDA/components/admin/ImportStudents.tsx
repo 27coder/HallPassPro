@@ -5,6 +5,7 @@ import { Dialog, DialogButtons, ErrorNote } from '@/components/ui'
 import { STUDENT_CODE, STUDENTS_LOG_IN } from '@/lib/app-config'
 import { useChange } from '@/lib/client'
 import { writeCsv } from '@/lib/csv'
+import { oneTimeDays } from '@/lib/security/one-time'
 import type { CheckedRow } from '@/lib/student-import'
 
 type Row = Omit<CheckedRow, 'details' | 'id'>
@@ -87,7 +88,7 @@ export default function ImportStudents({ onClose, refresh }: { onClose: () => vo
           <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 space-y-2">
             <p>
               The one-time passwords were downloaded as <strong>student-passwords.csv</strong>. They won&apos;t be shown
-              again. Delete the file once every student has theirs.
+              again, and they work for {oneTimeDays('student')} days. Delete the file once every student has theirs.
             </p>
             <button type="button" onClick={() => downloadPasswords(answer.passwords!)} className="btn-secondary">
               Download again

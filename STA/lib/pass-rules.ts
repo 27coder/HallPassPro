@@ -74,7 +74,7 @@ export const OVERRIDE_LABELS: Record<PassStatus, string> = {
 }
 
 type Actor = { id: string; role: Role }
-type Subject = { studentId: string; status: ShownStatus; onHold: boolean }
+type Subject = { studentId: string; status: ShownStatus; onHold: boolean; active: boolean }
 
 /** Why this person can't do this now, or null when they can. */
 export function refusal(action: Action, user: Actor, pass: Subject): { message: string; status: 403 | 409 } | null {
@@ -88,6 +88,7 @@ export function refusal(action: Action, user: Actor, pass: Subject): { message: 
   if (user.role === 'student' && pass.status === 'recalled') {
     return { message: 'This pass was recalled. A teacher or admin must confirm your return.', status: 403 }
   }
+  if (action === 'approve' && !pass.active) return { message: 'This student is deactivated.', status: 409 }
   if (action === 'approve' && pass.onHold) {
     return { message: 'This student is on hold. Only an admin can approve it, with Override and a reason.', status: 403 }
   }

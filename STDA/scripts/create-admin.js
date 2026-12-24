@@ -4,6 +4,8 @@ const readline = require('readline')
 const bcrypt = require('bcryptjs')
 const { withDatabase } = require('./db-target')
 
+const DAYS = 7
+
 async function main(prisma, target) {
   const rl = readline.createInterface({ input: process.stdin })
   const lines = rl[Symbol.asyncIterator]()
@@ -22,6 +24,9 @@ async function main(prisma, target) {
     }
 
     console.log(`Database: ${target}`)
+    if (await prisma.user.findFirst({ where: { email: { endsWith: '@example.com' } }, select: { id: true } })) {
+      console.log('Careful: this database has demo accounts, whose passwords are public. Use a new, empty one for real people.')
+    }
     if ((await ask('Create this admin there? Type "yes" to confirm: ')) !== 'yes') {
       console.log('Nothing was created.')
       return
@@ -32,11 +37,17 @@ async function main(prisma, target) {
     }
 
     const password = crypto.randomBytes(18).toString('base64url')
-    await prisma.user.create({
-      data: { name, email, password: await bcrypt.hash(password, 12), role: 'admin', mustChangePassword: true },
+    const hash = await bcrypt.hash(password, 12)
+    const passwordExpiresAt = new Date(Date.now() + DAYS * 24 * 60 * 60 * 1000)
+    await prisma.$transaction(async (tx) => {
+      const { id } = await tx.user.create({
+        data: { name, email, password: hash, role: 'admin', mustChangePassword: true, passwordExpiresAt },
+      })
+      const details = `Added ${name} (${email}, Admin) with the create-admin script`
+      await tx.auditLog.create({ data: { action: 'staff_added', actorId: id, targetId: id, details } })
     })
     console.log(`Admin created. Password (shown only once): ${password}`)
-    console.log('It has to be changed at the first login.')
+    console.log(`It works for ${DAYS} days, and has to be changed at the first login.`)
   } finally {
     rl.close()
   }

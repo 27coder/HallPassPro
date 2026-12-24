@@ -1,13 +1,13 @@
 import 'server-only'
 import type { Prisma } from '@prisma/client'
-import { lockedEmails } from './accounts'
+import { lockedPeople } from './accounts'
 import { STAFF_ROLES, type StaffRole } from './app-config'
 import type { Refused } from './change-pass'
 import { isUniqueViolation, prisma, TRANSACTION, type Db } from './db'
 import { cleanRoom, cleanText } from './sanitize'
 import { DEMO_LOGIN_FIXED, isDemoLogin } from './security/demo'
 import { cleanEmail } from './security/input'
-import { oneTimePassword } from './security/passwords'
+import { oneTimePassword, oneTimeUntil } from './security/passwords'
 import { DESK_FIELDS, deskName, findDesk } from './staff-desk'
 
 const ROLES = Object.keys(STAFF_ROLES) as StaffRole[]
@@ -29,8 +29,8 @@ export async function listStaff() {
     orderBy: [{ active: 'desc' }, { name: 'asc' }],
     select: staffFields,
   })
-  const locked = await lockedEmails(staff.map((person) => person.email))
-  return staff.map((person) => ({ ...person, locked: locked.has(person.email) }))
+  const locked = await lockedPeople(staff)
+  return staff.map((person) => ({ ...person, locked: locked.has(person.id) }))
 }
 
 /** The details as they are saved, or what is wrong with them. */
@@ -54,10 +54,10 @@ export async function addStaff(input: StaffInput, adminId: string): Promise<Refu
       const { data, problem } = await clean(tx, input)
       if (!data) return { message: problem, status: 400 as const }
       const { id } = await tx.user.create({
-        data: { ...data, password: hash, mustChangePassword: true },
+        data: { ...data, password: hash, passwordExpiresAt: oneTimeUntil(data.role), mustChangePassword: true },
         select: { id: true },
       })
-      const details = `Added ${data.name} (${STAFF_ROLES[input.role]})`
+      const details = `Added ${data.name} (${data.email}, ${STAFF_ROLES[input.role]})`
       await tx.auditLog.create({ data: { action: 'staff_added', actorId: adminId, targetId: id, details } })
       return { id, password }
     }, TRANSACTION)

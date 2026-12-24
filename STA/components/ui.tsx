@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { logOut, type Live } from '@/lib/client'
 import { STATUS_BADGES, type ShownStatus } from '@/lib/pass-rules'
-import { dateAndTime, statusText } from '@/lib/view'
+import { statusText } from '@/lib/view'
 
 export function PageHeader(props: { label: string; title: string; children?: React.ReactNode; extra?: React.ReactNode }) {
   return (
@@ -142,7 +142,7 @@ export function DialogButtons({ onCancel, children }: { onCancel: () => void; ch
   )
 }
 
-export function OnePassword({ name, login, password }: { name: string; login: string; password: string }) {
+export function OnePassword({ name, login, password, days }: { name: string; login: string; password: string; days: number }) {
   return (
     <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 text-sm space-y-2">
       <p>
@@ -151,27 +151,9 @@ export function OnePassword({ name, login, password }: { name: string; login: st
       <p className="font-mono text-xl font-bold select-all" data-testid="one-time-password">
         {password}
       </p>
-      <p className="text-gray-600">Write it down now. It won&apos;t be shown again. They choose their own at the first login.</p>
-    </div>
-  )
-}
-
-export function AuditLog({ entries }: { entries: { id: string; action: string; details: string; createdAt: string; actor: { name: string } }[] }) {
-  return (
-    <div className="space-y-2 max-h-80 overflow-y-auto">
-      {entries.map((entry) => (
-        <div key={entry.id} className="flex flex-wrap justify-between items-center gap-2 text-sm border-b border-gray-100 pb-2">
-          <div>
-            <span className="inline-block px-2 py-0.5 rounded bg-brand-50 text-brand-700 text-xs font-mono mr-2">
-              {entry.action}
-            </span>
-            <span>{entry.details}</span>
-          </div>
-          <span className="text-xs text-gray-500">
-            {entry.actor.name} · {dateAndTime(entry.createdAt)}
-          </span>
-        </div>
-      ))}
+      <p className="text-gray-600">
+        Write it down now. It won&apos;t be shown again. It works for {days} days, and they choose their own at the first login.
+      </p>
     </div>
   )
 }

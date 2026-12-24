@@ -8,6 +8,7 @@ A streamlined 2-role workflow where **students do not log in or create passes**:
 
 1. `npm ci`
 2. Copy `.env.example` to `.env` and set `DATABASE_URL` and `NEXTAUTH_SECRET`. Use a database that only this app uses.
+   For Cloud SQL, the database in a Firebase project, follow [`docs/deploy.md`](../docs/deploy.md) instead.
 3. `npx prisma migrate deploy`. If the database was set up with `db push` before, start with an empty one.
 4. Then one of:
    - **Demo, fake data only:** set `DEMO_MODE`, `ALLOW_DEMO_SEED` and `DEMO_SEED_TARGET` (`user@host/database` from your `DATABASE_URL`), then `npm run seed`.

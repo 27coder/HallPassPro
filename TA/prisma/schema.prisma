@@ -36,6 +36,7 @@ model User {
   active             Boolean    @default(true) // false refuses the user on their next request
   tokenVersion       Int        @default(0) // raise it to end every login this user has
   mustChangePassword Boolean    @default(false)
+  passwordExpiresAt  DateTime? // only for a one-time password
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 }
@@ -107,10 +108,18 @@ model AuditLog {
   @@index([createdAt])
 }
 
-// Failed logins per email. No link to User, so unknown emails count too.
+// Wrong passwords in a row, per email and more. lib/security/login.ts explains the kinds of row.
 model LoginAttempt {
   email       String    @id
   failures    Int       @default(0)
   lockedUntil DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+// Logins that ended with the Logout button, so that a copy of the cookie stops working too.
+model EndedSession {
+  id       String   @id
+  forgetAt DateTime
+
+  @@index([forgetAt])
 }

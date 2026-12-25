@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { refuse } from '@/lib/respond'
 import { cleanText } from '@/lib/sanitize'
-import { futureDate, id, readJson, text } from '@/lib/security/input'
-import { requireWrite } from '@/lib/session'
+import { futureDate, id, text } from '@/lib/security/input'
+import { requireWriteWithBody } from '@/lib/session'
 import { changeHold } from '@/lib/student-admin'
 
 const Body = z.object({
@@ -14,10 +14,8 @@ const Body = z.object({
 })
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireWrite(req, 'admin')
+  const { user, body, error } = await requireWriteWithBody(req, Body, ['admin'])
   if (error) return error
-  const { data: body, error: badBody } = await readJson(req, Body)
-  if (badBody) return badBody
 
   const reason = cleanText(body.reason, 250)
   if (body.isOnHold && !reason) return refuse('Please give a reason.')

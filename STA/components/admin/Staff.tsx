@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Dialog, DialogButtons, ErrorNote, Field, LiveStatus, OnePassword, TextField } from '@/components/ui'
 import { STAFF_ROLES, type StaffRole } from '@/lib/app-config'
 import { useChange, useLive } from '@/lib/client'
+import { oneTimeDays } from '@/lib/security/one-time'
 import type { StaffView } from '@/lib/view'
 import DeskField, { deskOf } from './DeskField'
 import LoginHelp from './LoginHelp'
@@ -116,7 +117,7 @@ function StaffDialog({ person, isMe, onClose, refresh }: DialogProps) {
   if (password) {
     return (
       <Dialog title="Staff Added" onClose={onClose}>
-        <OnePassword name={name} login={email} password={password} />
+        <OnePassword name={name} login={email} password={password} days={oneTimeDays(role)} />
         <DialogButtons onCancel={onClose} />
       </Dialog>
     )
@@ -160,7 +161,7 @@ function StaffDialog({ person, isMe, onClose, refresh }: DialogProps) {
       </form>
       {person?.active && !isMe && (
         <div className="mt-4">
-          <LoginHelp person={{ ...person, login: person.email }} refresh={refresh} />
+          <LoginHelp person={{ ...person, login: person.email, days: oneTimeDays(person.role) }} refresh={refresh} />
         </div>
       )}
     </Dialog>

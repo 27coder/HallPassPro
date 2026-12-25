@@ -10,17 +10,23 @@ test.each([
   ['a quote inside a word', "a\nO'Brien 5\"\n", [['a'], ['O\'Brien 5"']]],
   ['empty', '', []],
 ])('reads CSV: %s', (_name, csv, rows) => {
-  expect(parseCsv(csv)).toEqual(rows)
+  expect(parseCsv(csv).table).toEqual(rows)
+})
+
+test('a quote that is never closed is a clear problem, not one very long cell', () => {
+  const { table, problem } = parseCsv('Name,ID,Grade\nAna,1,9\nBen,2,"10th\nCleo,3,9\n')
+  expect(table).toBeUndefined()
+  expect(problem).toContain('Line 3')
 })
 
 test('writes CSV that reads back the same, and that Excel never runs as a formula', () => {
   const rows = [['Lee, "Jo"', 'x;y'], ["O'Brien", 'é\n中']]
-  expect(parseCsv(writeCsv(rows))).toEqual(rows)
+  expect(parseCsv(writeCsv(rows)).table).toEqual(rows)
   expect(writeCsv([['=1+1', '+1', '-1', '@a']])).toContain("'=1+1,'+1,'-1,'@a")
 })
 
 const CODES = ['student id', 'id']
-const read = (csv: string) => readRows(parseCsv(csv), CODES)
+const read = (csv: string) => readRows(parseCsv(csv).table ?? [], CODES)
 
 test('finds the columns by name, in any order', () => {
   const expected = [{ line: 2, name: 'Ana Diaz', code: '7', grade: '9th', teacher: 't@x.org' }]
@@ -35,7 +41,7 @@ test('says what is wrong with the whole file', () => {
   expect(read('Name,ID\n' + 'a,1\n'.repeat(MOST_ROWS + 1)).problem).toContain(String(MOST_ROWS))
 })
 
-const saved = { id: 'x1', name: 'Ana Diaz', code: '1', grade: '9th', teacherId: 't1', active: true, isStudent: true }
+const saved = { id: 'x1', name: 'Ana Diaz', code: '1', grade: '9th', teacherId: 't1', teacher: { name: 'Ms. Old' }, active: true, isStudent: true }
 const check = (line: string, more = {}) =>
   checkRows(
     read(`Name,ID,Grade,Teacher\n${line}`).rows ?? [],
@@ -51,7 +57,7 @@ test.each([
   ['Ben,2,,', 'new', ''],
   ['Ana Diaz,1,9th,', 'same', ''],
   ['Ana Diaz,1,,', 'same', ''],
-  ['Ana Diaz-Lee,1,10th,T2@X.org', 'change', 'name was Ana Diaz, grade was 9th, another teacher'],
+  ['Ana Diaz-Lee,1,10th,T2@X.org', 'change', 'name was Ana Diaz, grade was 9th, teacher was Ms. Old'],
   ['Ben,,,', 'problem', 'Student ID is required'],
   [',2,,', 'problem', 'Name is required'],
   ['Ben,2,,nobody@x.org', 'problem', 'nobody@x.org'],

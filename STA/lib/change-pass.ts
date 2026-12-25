@@ -55,6 +55,7 @@ export async function overridePass(id: string, to: PassStatus, reason: string, u
       if (isFromEarlierDay(pass) && OPEN_STATUSES.includes(to)) {
         return { message: 'This pass is from an earlier day. A new pass is needed.', status: 409 }
       }
+      if (!pass.student.active && OPEN_STATUSES.includes(to)) return { message: 'This student is deactivated.', status: 409 }
       const shown = shownStatus(pass)
       if (!OVERRIDES[shown].includes(to)) {
         const words = (status: string) => status.replace(/_/g, ' ')

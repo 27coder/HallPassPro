@@ -1,3 +1,4 @@
+import type { auditPage } from './audit'
 import type { insights } from './insights'
 import type { ShownStatus } from './pass-rules'
 import type { passView } from './passes'
@@ -31,5 +32,6 @@ export const MOST_FOUND = 12
 export type FoundStudent = AsText<Awaited<ReturnType<typeof searchStudents>>[number]>
 
 export type InsightsView = AsText<Awaited<ReturnType<typeof insights>>>
+export type AuditView = AsText<Awaited<ReturnType<typeof auditPage>>>
 export type StaffView = AsText<Awaited<ReturnType<typeof listStaff>>[number]>
 export type StudentView = AsText<Student> & { locked: boolean }

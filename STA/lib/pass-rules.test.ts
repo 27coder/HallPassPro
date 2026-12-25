@@ -19,7 +19,7 @@ test('every role, action and status', () => {
         const { roles, from } = ALLOWED[action]
         let expected = !roles.includes(role) ? 403 : !from.includes(status) ? 409 : undefined
         if (role === 'student' && status === 'recalled') expected = 403
-        const got = refusal(action, { id: 's1', role }, { studentId: 's1', status, onHold: false })
+        const got = refusal(action, { id: 's1', role }, { studentId: 's1', status, onHold: false, active: true })
         expect(got?.status, `${role} ${action} ${status}`).toBe(expected)
       }
     }
@@ -28,17 +28,24 @@ test('every role, action and status', () => {
 
 test("a student can't touch another student's pass", () => {
   for (const status of STATUSES) {
-    expect(refusal('return', { id: 's2', role: 'student' }, { studentId: 's1', status, onHold: false })?.status).toBe(403)
+    expect(refusal('return', { id: 's2', role: 'student' }, { studentId: 's1', status, onHold: false, active: true })?.status).toBe(403)
   }
 })
 
 test('a student on hold: nobody can just approve, but deny and return still work', () => {
   for (const role of ['teacher', 'admin'] as const) {
     const user = { id: 'x', role }
-    expect(refusal('approve', user, { studentId: 's1', status: 'pending', onHold: true })?.status).toBe(403)
-    expect(refusal('deny', user, { studentId: 's1', status: 'pending', onHold: true })).toBeNull()
-    expect(refusal('return', user, { studentId: 's1', status: 'approved', onHold: true })).toBeNull()
+    expect(refusal('approve', user, { studentId: 's1', status: 'pending', onHold: true, active: true })?.status).toBe(403)
+    expect(refusal('deny', user, { studentId: 's1', status: 'pending', onHold: true, active: true })).toBeNull()
+    expect(refusal('return', user, { studentId: 's1', status: 'approved', onHold: true, active: true })).toBeNull()
   }
+})
+
+test('a request from a student who was deactivated: it can only be denied', () => {
+  const user = { id: 'x', role: 'teacher' } as const
+  const pass = { studentId: 's1', status: 'pending', onHold: false, active: false } as const
+  expect(refusal('approve', user, pass)?.status).toBe(409)
+  expect(refusal('deny', user, pass)).toBeNull()
 })
 
 test('overrides: never to the same status, and an old pass can never be opened again', () => {

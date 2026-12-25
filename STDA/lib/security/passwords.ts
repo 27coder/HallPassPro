@@ -1,5 +1,8 @@
 import { randomInt } from 'crypto'
 import bcrypt from 'bcryptjs'
+import { isCommonPassword } from './common-passwords'
+import { oneAtATime } from './one-at-a-time'
+import { oneTimeDays } from './one-time'
 
 const BCRYPT_COST = 12
 const STAFF_MIN_LENGTH = 15
@@ -61,21 +64,29 @@ export function passwordProblem(password: string, user: { role: string; name: st
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word.length >= 3)
-  if (new Set(hardToGuessPart(password, ownWords)).size < 5) {
+  if (isCommonPassword(password) || new Set(hardToGuessPart(password, ownWords)).size < 5) {
     return 'That password is too easy to guess. Try a few random words.'
   }
   return null
 }
 
+// One copy of the app answers 80 requests at once (apphosting.yaml), so these leave some for the rest.
+// Whoever is known has a line of their own. A flood of guesses by strangers can't fill it.
+const strangers = oneAtATime(50)
+const known = oneAtATime(20)
+
+/** Only for someone who has already shown the right password. */
 export function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, BCRYPT_COST)
+  return known(() => bcrypt.hash(password, BCRYPT_COST))
 }
 
 /** Pass null when there is no such user. It still takes the same time. */
-export async function checkPassword(password: string, hash: string | null): Promise<boolean> {
-  const matches = await bcrypt.compare(password, hash ?? FAKE_HASH)
-  if (hash && needsNewHash(hash)) await bcrypt.compare(password, FAKE_HASH)
-  return matches && hash !== null
+export async function checkPassword(password: string, hash: string | null, isKnown = false): Promise<boolean> {
+  return (isKnown ? known : strangers)(async () => {
+    const matches = await bcrypt.compare(password, hash ?? FAKE_HASH)
+    if (hash && needsNewHash(hash)) await bcrypt.compare(password, FAKE_HASH)
+    return matches && hash !== null
+  })
 }
 
 export function needsNewHash(hash: string): boolean {
@@ -85,6 +96,9 @@ export function needsNewHash(hash: string): boolean {
 // No letters or digits that look alike.
 const EASY_TO_READ = 'abcdefghjkmnpqrstuvwxyz23456789'
 const ONE_TIME_COST = 6
+
+/** When a one-time password that is made now stops working. */
+export const oneTimeUntil = (role: string) => new Date(Date.now() + oneTimeDays(role) * 24 * 60 * 60 * 1000)
 
 /**
  * A random password to hand to someone, such as "k7mw-3hqd-xn4t". They must change it at their

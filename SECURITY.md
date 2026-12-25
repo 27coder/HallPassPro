@@ -15,7 +15,8 @@ Only the newest version on `main` gets fixes.
   must change. It stops working after 7 days, or 90 for students. The 10,000 most common passwords are refused.
 - **Wrong passwords** make a login wait, longer each time. After 30 in a row, an admin unlocks it. The answer is the same for an email that doesn't exist.
   A browser where someone has logged in before has its own count, so nobody can lock a teacher out by guessing from another computer.
-- **Logins** end after 12 hours, and at once after Logout or a password change, also for a copy of the cookie. A login for one app never works in another.
+- **Logins** end after 12 hours for staff, and after 7 days for students, who can only ask for a pass. They end at once after Logout or a password change, also
+  for a copy of the cookie. A login for one app never works in another.
 - **Requests from other websites** are refused, and a content security policy blocks scripts that aren't ours.
 - **Rules for passes** are in one file per app, `lib/pass-rules.ts`, and tested for every role, action and status. The database itself allows only one open pass
   per student.

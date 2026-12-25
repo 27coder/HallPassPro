@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { ShowPassword } from '@/components/ui'
 import { loginMessage } from '@/lib/security/login-message'
 
 export type DemoAccount = {
@@ -29,6 +30,7 @@ const demoStyles = {
 export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[] | null }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const router = useRouter()
@@ -84,7 +86,7 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
           <div>
             <label className="label-text">Password</label>
             <input
-              type="password"
+              type={visible ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -93,6 +95,7 @@ export default function LoginForm({ demoAccounts }: { demoAccounts: DemoAccount[
               required
             />
           </div>
+          <ShowPassword visible={visible} onChange={setVisible} />
 
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">

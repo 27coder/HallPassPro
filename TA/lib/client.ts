@@ -9,7 +9,7 @@ const UNREACHABLE = 'Could not reach the server. Check your connection and try a
 const LONGEST_READ = 20_000
 
 /** A full page load, so nothing from this session stays in memory. */
-export function leaveTo(path: '/login' | '/account/password') {
+export function leaveTo(path: '/login' | '/account/password' | '/dashboard') {
   window.location.href = path
 }
 

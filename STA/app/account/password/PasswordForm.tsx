@@ -1,14 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { signOut } from 'next-auth/react'
+import { signIn, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { ShowPassword } from '@/components/ui'
 import { leaveTo, logOut } from '@/lib/client'
 
 export default function PasswordForm({ mustChange, minLength }: { mustChange: boolean; minLength: number }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [repeated, setRepeated] = useState('')
+  const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
@@ -17,7 +19,7 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    if (newPassword !== repeated) {
+    if (!visible && newPassword !== repeated) {
       setError('The two new passwords are not the same.')
       return
     }
@@ -27,10 +29,13 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
       const res = await fetch('/api/account/password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify(mustChange ? { newPassword } : { currentPassword, newPassword }),
       })
       if (res.ok) {
-        // The change ended every login, this one too.
+        // The change ended every login, this one too. Log in again with the new password.
+        const { email } = await res.json()
+        const login = await signIn('credentials', { email, password: newPassword, redirect: false })
+        if (login?.ok) return leaveTo('/dashboard')
         setDone(true)
         await signOut({ redirect: false })
       } else {
@@ -51,7 +56,7 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
       </label>
       <input
         id={id}
-        type="password"
+        type={visible ? 'text' : 'password'}
         value={value}
         onChange={(e) => set(e.target.value)}
         autoComplete={autoComplete}
@@ -81,9 +86,12 @@ export default function PasswordForm({ mustChange, minLength }: { mustChange: bo
               {mustChange && <strong className="block mb-1">Choose your own password before you continue.</strong>}
               Use at least {minLength} characters. A few random words work well. You can paste from a password manager.
             </p>
-            {field('current', 'Current password', currentPassword, setCurrentPassword, 'current-password')}
+            {!mustChange &&
+              field('current', 'Current password', currentPassword, setCurrentPassword, 'current-password')}
             {field('new', 'New password', newPassword, setNewPassword, 'new-password')}
-            {field('repeat', 'New password again', repeated, setRepeated, 'new-password')}
+            {/* Whoever can read it doesn't have to type it twice. */}
+            {!visible && field('repeat', 'New password again', repeated, setRepeated, 'new-password')}
+            <ShowPassword visible={visible} onChange={setVisible} />
 
             {error && (
               <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">

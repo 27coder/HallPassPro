@@ -37,11 +37,24 @@ test('a logged-in user is let in', async () => {
 test('nobody, an old session, and one from before the update are refused', async () => {
   getServerSession.mockResolvedValue(null)
   expect((await requireUser()).error?.status).toBe(401)
-  logIn({ loginAt: Date.now() - 12 * HOUR - 1000 })
-  expect((await requireUser()).error?.status).toBe(401)
   logIn({ loginAt: undefined })
   expect((await requireUser()).error?.status).toBe(401)
   expect(findUnique).not.toHaveBeenCalled()
+  logIn({ loginAt: Date.now() - 12 * HOUR - 1000 })
+  expect((await requireUser()).error?.status).toBe(401)
+})
+
+test.each([
+  ['student', 7 * 24],
+  ['teacher', 12],
+  ['admin', 12],
+  ['staff', 12],
+])('the login of a %s lasts %i hours', async (role, hours) => {
+  findUnique.mockResolvedValue({ ...teacher, role })
+  logIn({ loginAt: Date.now() - (hours - 1) * HOUR })
+  expect((await requireUser()).error).toBeUndefined()
+  logIn({ loginAt: Date.now() - hours * HOUR - 1000 })
+  expect((await requireUser()).error?.status).toBe(401)
 })
 
 test.each([

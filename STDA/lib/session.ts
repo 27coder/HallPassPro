@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { NextResponse } from 'next/server'
 import type { z } from 'zod'
-import { authOptions, SESSION_MAX_AGE_SECONDS } from './auth'
+import { authOptions, loginSeconds } from './auth'
 import { prisma } from './db'
 import { hasEnded } from './ended-sessions'
 import { isCrossSite } from './security/cross-site'
@@ -28,9 +28,6 @@ async function loadUser() {
   const claims = (await getServerSession(authOptions))?.user
   if (!claims?.id || !claims.sid || typeof claims.loginAt !== 'number') return { status: 401 as const }
 
-  // maxAge alone is not a hard limit, because a session can be renewed.
-  if (Date.now() - claims.loginAt > SESSION_MAX_AGE_SECONDS * 1000) return { status: 401 as const }
-
   let user
   let ended
   try {
@@ -44,6 +41,8 @@ async function loadUser() {
   }
 
   if (!user || !user.active || ended || user.tokenVersion !== claims.tokenVersion) return { status: 401 as const }
+  // The cookie's own age is not a limit: it can be renewed, and it is the same for everyone.
+  if (Date.now() - claims.loginAt > loginSeconds(user.role) * 1000) return { status: 401 as const }
   return { status: 200 as const, user }
 }
 

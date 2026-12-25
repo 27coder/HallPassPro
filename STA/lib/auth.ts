@@ -7,8 +7,16 @@ import { logIn } from './security/login'
 import { BUSY, EXPIRED, waitCode } from './security/login-message'
 import { TooBusy } from './security/one-at-a-time'
 
-// 12 hours
-export const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
+const HOUR = 60 * 60
+
+/**
+ * How long a login lasts. Students get a week: logging in during class is what they complain about, and
+ * all they can do is ask, because a teacher approves every pass. Staff see everyone, so they get a day.
+ */
+export const loginSeconds = (role: string) => (role === 'student' ? 7 * 24 * HOUR : 12 * HOUR)
+
+// The cookie can't know who it is for, so it lasts as long as the longest. lib/session.ts keeps to loginSeconds().
+export const SESSION_MAX_AGE_SECONDS = loginSeconds('student')
 
 export const authOptions = {
   providers: [

@@ -157,3 +157,12 @@ export function OnePassword({ name, login, password, days }: { name: string; log
     </div>
   )
 }
+
+export function ShowPassword({ visible, onChange }: { visible: boolean; onChange: (visible: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-gray-600">
+      <input type="checkbox" checked={visible} onChange={(e) => onChange(e.target.checked)} />
+      Show password
+    </label>
+  )
+}

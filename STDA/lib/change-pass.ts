@@ -1,15 +1,28 @@
 import 'server-only'
 import type { PassStatus, Prisma } from '@prisma/client'
 import { isUniqueViolation, prisma, TRANSACTION, type Db } from './db'
-import { OPEN_STATUSES, OVERRIDES, refusal, type Action } from './pass-rules'
+import { ACTIONS, OPEN_STATUSES, OVERRIDES, refusal, type Action } from './pass-rules'
 import { actionChange, checkFirst, isFromEarlierDay, overrideChange, PASS_FIELDS, ruleSubject, shownStatus } from './passes'
 import { cleanText } from './sanitize'
 import type { CurrentUser } from './session'
+import { lockStudents } from './students'
 
 export type Refused = { message: string; status: 400 | 403 | 404 | 409 }
 
 const NOT_FOUND: Refused = { message: 'Pass not found', status: 404 }
 const CHANGED: Refused = { message: 'Someone else just changed this pass. Please look again.', status: 409 }
+
+/**
+ * Reads the pass. If it is about to be open, nobody can change its student until we are done:
+ * a hold that is being saved right now counts too.
+ */
+async function loadPass(db: Db, id: string, to: PassStatus) {
+  if (OPEN_STATUSES.includes(to)) {
+    const pass = await db.pass.findUnique({ where: { id }, select: { studentId: true } })
+    if (pass) await lockStudents(db, [pass.studentId])
+  }
+  return db.pass.findUnique({ where: { id }, select: PASS_FIELDS })
+}
 
 /** Saves the change and its audit entry together, and only if the pass still has the status we saw. */
 async function save(
@@ -32,7 +45,7 @@ export async function changePass(
   note?: string | null,
 ): Promise<Refused | null> {
   return prisma.$transaction(async (tx) => {
-    const pass = await tx.pass.findUnique({ where: { id }, select: PASS_FIELDS })
+    const pass = await loadPass(tx, id, ACTIONS[action].to)
     if (!pass) return NOT_FOUND
     const refused = refusal(action, user, ruleSubject(pass))
     if (refused) return refused
@@ -48,7 +61,7 @@ export async function overridePass(id: string, to: PassStatus, reason: string, u
   let name = ''
   try {
     return await prisma.$transaction(async (tx) => {
-      const pass = await tx.pass.findUnique({ where: { id }, select: PASS_FIELDS })
+      const pass = await loadPass(tx, id, to)
       if (!pass) return NOT_FOUND
       name = pass.student.name
 

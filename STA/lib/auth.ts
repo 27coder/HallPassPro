@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
-import { APP } from './app-config'
+import { APP, STUDENTS_LOG_IN } from './app-config'
 import { clientIp } from './security/client-ip'
 import { logIn } from './security/login'
 import { BUSY, EXPIRED, waitCode } from './security/login-message'
@@ -15,8 +15,8 @@ const HOUR = 60 * 60
  */
 export const loginSeconds = (role: string) => (role === 'student' ? 7 * 24 * HOUR : 12 * HOUR)
 
-// The cookie can't know who it is for, so it lasts as long as the longest. lib/session.ts keeps to loginSeconds().
-export const SESSION_MAX_AGE_SECONDS = loginSeconds('student')
+// The cookie can't know who it is for, so it lasts as long as the longest in this app. lib/session.ts keeps to loginSeconds().
+export const SESSION_MAX_AGE_SECONDS = loginSeconds(STUDENTS_LOG_IN ? 'student' : 'teacher')
 
 export const authOptions = {
   providers: [

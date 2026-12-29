@@ -68,10 +68,10 @@ export async function findByCodes(db: Db, codes: string[]) {
   return students.map((student) => ({ ...toStudent(student), isStudent: true }))
 }
 
-/** Nobody else can change these students until the transaction is over. */
+/** Nobody else can change these students until the transaction is over. NO KEY: new passes for them don't have to wait. */
 export async function lockStudents(db: Db, ids: string[]) {
   if (ids.length === 0) return
-  await db.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`
+  await db.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR NO KEY UPDATE`
 }
 
 export type StudentDetails = { name: string; code: string; grade: string | null; teacherId: string | null }

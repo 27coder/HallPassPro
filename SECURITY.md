@@ -19,7 +19,7 @@ Only the newest version on `main` gets fixes.
   for a copy of the cookie. A login for one app never works in another.
 - **Requests from other websites** are refused, and a content security policy blocks scripts that aren't ours.
 - **Rules for passes** are in one file per app, `lib/pass-rules.ts`, and tested for every role, action and status. The database itself allows only one open pass
-  per student.
+  per student. In `TA`, nobody can give out more than 40 passes in ten minutes.
 - **The audit log** is written together with every change. If one fails, neither is saved. Admins can read all of it. The database user of the running app can add to it, but
   not change or erase it.
 - **Input** is checked on the server for type and length, and shown as plain text.

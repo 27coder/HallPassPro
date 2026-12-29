@@ -15,7 +15,7 @@ vi.mock('./db', () => {
   const tx = {
     $queryRaw: vi.fn(async (sql: TemplateStringsArray) => {
       const text = sql.join('?')
-      if (/"Student".*FOR UPDATE/.test(text)) {
+      if (/"Student".*FOR NO KEY UPDATE/.test(text)) {
         db.beforeLock()
         db.steps.push('lock student')
       } else if (/"User".*FOR NO KEY UPDATE/.test(text)) db.steps.push('lock teacher')

@@ -96,7 +96,7 @@ export async function issuePass(input: PassInput, user: CurrentUser): Promise<Is
       return created
     }, TRANSACTION)
   } catch (error) {
-    // An admin can open an old pass again at the same moment. The database lets only one through.
+    // The lock already prevents this. If it ever fails, the database still lets only one through.
     if (!isUniqueViolation(error)) throw error
     return alreadyOut()
   }
